@@ -1,0 +1,106 @@
+@import "tailwindcss";
+
+:root {
+  --background: #fef1e8;
+  --foreground: #3a0e11;
+  --card: #fff4ea;
+  --card-foreground: #3a0e11;
+  --primary: #7c1024;
+  --primary-foreground: #fef3e7;
+  --secondary: #f7e4d9;
+  --secondary-foreground: #4f191c;
+  --muted: #f4e4dc;
+  --muted-foreground: #78534f;
+  --accent: #ffcca3;
+  --destructive: #d40924;
+  --destructive-foreground: #fffbf6;
+  --success: #2e9e52;
+  --success-foreground: #fffbf6;
+  --border: #e7d3ca;
+  --ring: #7c1024;
+  --gradient-warm: linear-gradient(135deg, #900e26, #530016);
+  --shadow-warm: 0 14px 36px -14px rgb(83 0 22 / 55%);
+  --shadow-soft: 0 6px 18px -8px rgb(83 0 22 / 22%);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --font-sans: var(--font-space), system-ui, sans-serif;
+  --font-display: var(--font-cormorant), Georgia, serif;
+}
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-space), system-ui, sans-serif;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+.font-display {
+  font-family: var(--font-cormorant), Georgia, serif;
+  letter-spacing: 0.01em;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+@keyframes flashlight {
+  0% {
+    transform: translateX(0) skewX(12deg);
+  }
+  100% {
+    transform: translateX(500%) skewX(12deg);
+  }
+}
+
+@keyframes order-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(46 158 82 / 55%), 0 0 22px 4px rgb(46 158 82 / 35%);
+  }
+  50% {
+    box-shadow: 0 0 0 10px rgb(46 158 82 / 0%), 0 0 34px 10px rgb(46 158 82 / 70%);
+  }
+}
+
+.animate-flashlight {
+  animation: flashlight 2.4s ease-in-out infinite;
+}
+
+.animate-order-pulse {
+  animation: order-pulse 1.4s ease-in-out infinite;
+}
