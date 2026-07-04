@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { recordPayment, updateOrderStatus } from "@/lib/store";
+import { recordPayment, reverseLastPayment, updateOrderStatus } from "@/lib/store";
 import type { OrderStatus, PaymentType } from "@/lib/types";
 
-const statuses: OrderStatus[] = ["new", "approved", "paid", "completed", "cancelled"];
+const statuses: OrderStatus[] = ["new", "approved", "served", "paid", "completed", "cancelled"];
 
 export async function PATCH(
   request: NextRequest,
@@ -12,9 +12,15 @@ export async function PATCH(
   const body = (await request.json()) as {
     status?: OrderStatus;
     payment?: { type: PaymentType; amount: number };
+    undoPayment?: boolean;
   };
 
   try {
+    if (body.undoPayment) {
+      const order = await reverseLastPayment(id);
+      return NextResponse.json({ order });
+    }
+
     if (body.payment) {
       const type = body.payment.type;
       if (type !== "cash" && type !== "card") {

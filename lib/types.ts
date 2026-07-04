@@ -1,8 +1,10 @@
-export type OrderStatus = "new" | "approved" | "paid" | "completed" | "cancelled";
+export type OrderStatus = "new" | "approved" | "served" | "paid" | "completed" | "cancelled";
 export type PaymentType = "cash" | "card";
 export type ItemFlag = "ikram" | "iptal" | "zayi";
 export type Station = "kitchen" | "bar" | null;
 export type StaffRole = "admin" | "garson" | "kasiyer" | "mutfak" | "bar";
+export type StockState = "in_stock" | "low" | "out";
+export type AvailabilityMode = "today" | "forever" | "until" | null;
 
 export type OptionGroup =
   | { key: string; label: string; mode: "single"; values: string[] }
@@ -26,7 +28,8 @@ export interface Product {
   station: Station;
   subcategory?: string;
   options?: OptionGroup[];
-  stockState?: "low" | "out" | null;
+  stockState?: StockState | null;
+  availability?: ProductAvailability | null;
 }
 
 export interface OrderItem {
@@ -89,6 +92,32 @@ export interface DayClosure {
   closed_at: string;
 }
 
+export interface TableGroup {
+  id: string;
+  master_table_no: string;
+  member_tables: string[];
+  created_at: string;
+}
+
+export interface ProductAvailability {
+  id: string;
+  product_key: string;
+  disabled: boolean;
+  disabled_mode: AvailabilityMode;
+  disabled_until: string | null;
+  stock_state: StockState | null;
+  updated_at: string;
+}
+
+export interface PushSubscriptionRecord {
+  id: string;
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+  user_agent?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DatabaseShape {
   orders: Order[];
   staff: StaffMember[];
@@ -96,4 +125,7 @@ export interface DatabaseShape {
   operation_logs: OperationLog[];
   day_closures: DayClosure[];
   products: Product[];
+  table_groups: TableGroup[];
+  product_availability: ProductAvailability[];
+  push_subscriptions: PushSubscriptionRecord[];
 }

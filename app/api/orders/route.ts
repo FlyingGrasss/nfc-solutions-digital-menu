@@ -18,10 +18,14 @@ export async function POST(request: NextRequest) {
   if (!body.table_no || !Array.isArray(body.items) || body.items.length === 0) {
     return NextResponse.json({ error: "Masa ve ürün bilgisi gerekli." }, { status: 400 });
   }
-  const order = await createOrder({
-    table_no: String(body.table_no),
-    items: body.items,
-    note: body.note
-  });
-  return NextResponse.json({ order }, { status: 201 });
+  try {
+    const order = await createOrder({
+      table_no: String(body.table_no),
+      items: body.items,
+      note: body.note
+    });
+    return NextResponse.json({ order }, { status: 201 });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof Error ? error.message : "Sipariş gönderilemedi." }, { status: 400 });
+  }
 }

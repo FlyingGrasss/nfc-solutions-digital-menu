@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import type { ProductAvailability } from "./types";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -18,6 +19,34 @@ export function displayTime(value: string) {
     hour: "2-digit",
     minute: "2-digit"
   });
+}
+
+export function productKey(value: string) {
+  return value
+    .toLocaleLowerCase("tr-TR")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[ıİ]/g, "i")
+    .replace(/[ğĞ]/g, "g")
+    .replace(/[üÜ]/g, "u")
+    .replace(/[şŞ]/g, "s")
+    .replace(/[öÖ]/g, "o")
+    .replace(/[çÇ]/g, "c")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export function isAvailabilityDisabled(availability?: ProductAvailability | null, now = new Date()) {
+  if (!availability?.disabled) return false;
+  if (availability.disabled_mode === "forever") return true;
+  if (availability.disabled_mode === "until") {
+    return availability.disabled_until ? new Date(availability.disabled_until).getTime() > now.getTime() : true;
+  }
+  if (availability.disabled_mode === "today") {
+    if (!availability.disabled_until) return true;
+    return new Date(availability.disabled_until).getTime() > now.getTime();
+  }
+  return true;
 }
 
 export function todayRangeIstanbul(offsetDays = 0) {

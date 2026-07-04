@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { closeDay, getDayClosure } from "@/lib/store";
+import { closeDay, getDayClosure, reopenDay } from "@/lib/store";
 
 export async function GET(request: NextRequest) {
   const date = new URL(request.url).searchParams.get("date");
@@ -17,4 +17,13 @@ export async function POST(request: NextRequest) {
   }
   const closure = await closeDay(body.date);
   return NextResponse.json({ closure }, { status: 201 });
+}
+
+export async function DELETE(request: NextRequest) {
+  const date = new URL(request.url).searchParams.get("date");
+  if (!date) {
+    return NextResponse.json({ error: "Tarih gerekli." }, { status: 400 });
+  }
+  await reopenDay(date);
+  return NextResponse.json({ ok: true });
 }

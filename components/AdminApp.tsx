@@ -1,16 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import { BarChart3, Check, ChefHat, CreditCard, History, Lock, LogOut, Minus, Plus, Settings, Trash2, Users, Wallet, X } from "lucide-react";
+import { BarChart3, Bell, Check, ChefHat, CreditCard, History, Link2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { categories, restaurant } from "@/lib/menu-data";
-import type { ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, StaffMember, StaffRole } from "@/lib/types";
-import { cn, currency, displayTime, todayRangeIstanbul } from "@/lib/utils";
+import type { ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, StaffMember, StaffRole, StockState, TableGroup } from "@/lib/types";
+import { cn, currency, displayTime, isAvailabilityDisabled, productKey, todayRangeIstanbul } from "@/lib/utils";
 
 const statusMeta: Record<OrderStatus | "empty", { label: string; card: string; chip: string }> = {
   empty: { label: "Boş", card: "border-border bg-card", chip: "bg-muted text-muted-foreground" },
   new: { label: "Yeni sipariş", card: "border-[color:var(--success)] bg-[color:var(--success)]/10 ring-2 ring-[color:var(--success)]/25", chip: "bg-[color:var(--success)] text-[color:var(--success-foreground)]" },
   approved: { label: "Hazırlanıyor", card: "border-primary bg-primary/10 ring-2 ring-primary/25", chip: "bg-primary text-primary-foreground" },
+  served: { label: "Servis edildi", card: "border-amber-500/50 bg-amber-500/10 ring-2 ring-amber-500/20", chip: "bg-amber-500 text-white" },
   paid: { label: "Ödeme alındı", card: "border-muted-foreground/40 bg-muted/60", chip: "bg-muted-foreground/80 text-background" },
   completed: { label: "Tamamlandı", card: "border-border bg-card", chip: "bg-muted text-muted-foreground" },
   cancelled: { label: "İptal edildi", card: "border-destructive bg-destructive/10", chip: "bg-destructive text-destructive-foreground" }
@@ -24,6 +25,50 @@ const roleLabels: Record<StaffRole, string> = {
   bar: "Bar"
 };
 
+type GroupedOrderView = {
+  group: TableGroup;
+  order: Order;
+  memberOrderIds: string[];
+};
+
+type ServiceTarget = {
+  table_no: string;
+  title: string;
+};
+
+type PaymentRequest = {
+  mode: "order" | "group";
+  type: PaymentType;
+  title: string;
+  max: number;
+  amount: string;
+  splitAmounts: string[];
+  orderId?: string;
+  memberOrderIds?: string[];
+};
+
+type ProductForm = {
+  id: string;
+  name: string;
+  category: string;
+  subcategory: string;
+  description: string;
+  price: string;
+  image: string;
+  station: "" | "kitchen" | "bar";
+};
+
+const emptyProductForm = (): ProductForm => ({
+  id: "",
+  name: "",
+  category: categories[0]?.id ?? "",
+  subcategory: "",
+  description: "",
+  price: "",
+  image: "/assets/cat-icecekler-D4l-KuuT.jpg",
+  station: ""
+});
+
 export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [settings, setSettings] = useState({ total_tables: restaurant.tables.length });
@@ -32,25 +77,44 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   );
   const [loading, setLoading] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [tableGroups, setTableGroups] = useState<TableGroup[]>([]);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [mergeMode, setMergeMode] = useState(false);
+  const [mergeTables, setMergeTables] = useState<string[]>([]);
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [serviceTarget, setServiceTarget] = useState<ServiceTarget | null>(null);
+  const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
 
   const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({ active: "1" });
     if (station) params.set("station", station);
-    const [ordersResponse, settingsResponse] = await Promise.all([fetch(`/api/orders?${params.toString()}`), fetch("/api/settings")]);
+    const [ordersResponse, settingsResponse, groupsResponse, productsResponse] = await Promise.all([fetch(`/api/orders?${params.toString()}`), fetch("/api/settings"), fetch("/api/table-groups"), fetch("/api/products")]);
     const ordersJson = (await ordersResponse.json()) as { orders: Order[] };
     const settingsJson = (await settingsResponse.json()) as { settings: { total_tables: number } };
+    const groupsJson = (await groupsResponse.json()) as { groups: TableGroup[] };
+    const productsJson = (await productsResponse.json()) as { products: Product[] };
     setOrders(ordersJson.orders);
     setSettings(settingsJson.settings);
+    setTableGroups(groupsJson.groups);
+    setProducts(productsJson.products);
     setLoading(false);
   }, [station]);
 
   useEffect(() => {
     load();
     const source = new EventSource("/api/orders/events");
-    source.addEventListener("orders", () => load());
+    source.addEventListener("orders", () => {
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        new Notification("Yeni sipariş", { body: "Sipariş panelini kontrol edin.", icon: "/assets/logo-bi-urla-DBK8QfSV.png" });
+      }
+      load();
+    });
     source.addEventListener("settings", () => load());
+    source.addEventListener("table_groups", () => load());
+    source.addEventListener("availability", () => load());
     const interval = window.setInterval(load, 20000);
     return () => {
       source.close();
@@ -58,16 +122,55 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (typeof Notification !== "undefined") setNotificationsEnabled(Notification.permission === "granted");
+  }, []);
+
   const tables = Array.from({ length: settings.total_tables }, (_, index) => String(index + 1));
+  const groupedViews = useMemo(() => {
+    return tableGroups
+      .map((group) => {
+        const memberOrders = group.member_tables.map((table) => orders.find((order) => order.table_no === table)).filter((order): order is Order => Boolean(order));
+        if (!memberOrders.length) return null;
+        const items = memberOrders.flatMap((order) => order.items.map((item) => ({ ...item, id: `${order.id}:${item.id}` })));
+        const pending = memberOrders.flatMap((order) => (order.pending_additional_items ?? []).map((item) => ({ ...item, id: `${order.id}:${item.id}` })));
+        const payments = memberOrders.flatMap((order) => order.payments);
+        const statuses = new Set(memberOrders.map((order) => order.status));
+        const status: OrderStatus = statuses.has("new") ? "new" : statuses.has("approved") ? "approved" : statuses.has("served") ? "served" : statuses.has("paid") ? "paid" : memberOrders[0].status;
+        return {
+          group,
+          memberOrderIds: memberOrders.map((order) => order.id),
+          order: {
+            ...memberOrders[0],
+            id: `group:${group.id}`,
+            table_no: group.member_tables.join(" + "),
+            items,
+            pending_additional_items: pending.length ? pending : null,
+            payments,
+            total: memberOrders.reduce((sum, order) => sum + Number(order.total), 0),
+            status,
+            created_at: memberOrders.reduce((min, order) => (order.created_at < min ? order.created_at : min), memberOrders[0].created_at),
+            updated_at: memberOrders.reduce((max, order) => (order.updated_at > max ? order.updated_at : max), memberOrders[0].updated_at)
+          }
+        } satisfies GroupedOrderView;
+      })
+      .filter((view): view is GroupedOrderView => Boolean(view));
+  }, [orders, tableGroups]);
+
   const activeByTable = useMemo(() => {
-    const map = new Map<string, Order>();
+    const groupedTables = new Set(groupedViews.flatMap((view) => view.group.member_tables));
+    const map = new Map<string, Order | GroupedOrderView>();
+    for (const groupView of groupedViews) {
+      for (const table of groupView.group.member_tables) map.set(table, groupView);
+    }
     for (const order of orders) {
-      if (!map.has(order.table_no)) map.set(order.table_no, order);
+      if (!groupedTables.has(order.table_no) && !map.has(order.table_no)) map.set(order.table_no, order);
     }
     return map;
-  }, [orders]);
+  }, [groupedViews, orders]);
 
   const selectedOrder = orders.find((order) => order.id === selectedOrderId) ?? null;
+  const selectedGroup = groupedViews.find((view) => view.group.id === selectedGroupId) ?? null;
 
   const updateOrder = async (id: string, body: unknown) => {
     await fetch(`/api/orders/${id}`, {
@@ -90,9 +193,174 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const payment = async (order: Order, type: PaymentType, amount?: number) => {
     const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
     const remaining = Math.max(0, Number((order.total - paid).toFixed(2)));
-    const value = amount ?? Number(window.prompt("Ödeme tutarı", String(remaining)) ?? "0");
-    if (!Number.isFinite(value) || value <= 0 || value > remaining + 0.001) return;
-    await updateOrder(order.id, { payment: { type, amount: value } });
+    setPaymentRequest({
+      mode: "order",
+      type,
+      title: `Masa ${order.table_no}`,
+      max: remaining,
+      amount: String(amount ?? remaining),
+      splitAmounts: [],
+      orderId: order.id
+    });
+  };
+
+  const groupStatus = async (view: GroupedOrderView, status: OrderStatus) => {
+    await Promise.all(view.memberOrderIds.map((id) => updateOrder(id, { status })));
+    if (status === "completed" || status === "cancelled") setSelectedGroupId(null);
+    await load();
+  };
+
+  const groupPayment = async (view: GroupedOrderView, type: PaymentType) => {
+    const paid = view.order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
+    const remaining = Math.max(0, Number((view.order.total - paid).toFixed(2)));
+    setPaymentRequest({
+      mode: "group",
+      type,
+      title: `Masa ${view.group.member_tables.join(" + ")}`,
+      max: remaining,
+      amount: String(remaining),
+      splitAmounts: [],
+      memberOrderIds: view.memberOrderIds
+    });
+  };
+
+  const submitPayment = async () => {
+    if (!paymentRequest) return;
+    const amounts = (paymentRequest.splitAmounts.length ? paymentRequest.splitAmounts : [paymentRequest.amount])
+      .map((amount) => Number(amount))
+      .filter((amount) => Number.isFinite(amount) && amount > 0)
+      .map((amount) => Number(amount.toFixed(2)));
+    const paymentTotal = Number(amounts.reduce((sum, amount) => sum + amount, 0).toFixed(2));
+    if (!amounts.length || paymentTotal <= 0 || paymentTotal > paymentRequest.max + 0.001) return;
+
+    if (paymentRequest.mode === "order" && paymentRequest.orderId) {
+      for (const amount of amounts) {
+        await fetch(`/api/orders/${paymentRequest.orderId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
+        });
+      }
+      setPaymentRequest(null);
+      await load();
+      return;
+    }
+
+    const orderRemaining = new Map<string, number>();
+    for (const orderId of paymentRequest.memberOrderIds ?? []) {
+      const order = orders.find((row) => row.id === orderId);
+      if (!order) continue;
+      const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
+      orderRemaining.set(orderId, Math.max(0, Number((order.total - paid).toFixed(2))));
+    }
+
+    for (const requestedAmount of amounts) {
+      let remainingPayment = requestedAmount;
+      for (const orderId of paymentRequest.memberOrderIds ?? []) {
+        if (remainingPayment <= 0) break;
+        const remaining = orderRemaining.get(orderId) ?? 0;
+        const amount = Math.min(remaining, remainingPayment);
+        if (amount > 0) {
+          await fetch(`/api/orders/${orderId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
+          });
+          orderRemaining.set(orderId, Number((remaining - amount).toFixed(2)));
+          remainingPayment = Number((remainingPayment - amount).toFixed(2));
+        }
+      }
+    }
+    setPaymentRequest(null);
+    await load();
+  };
+
+  const undoPayment = async (orderId: string) => {
+    await updateOrder(orderId, { undoPayment: true });
+  };
+
+  const undoGroupPayment = async (view: GroupedOrderView) => {
+    const target = [...view.memberOrderIds].reverse().map((id) => orders.find((order) => order.id === id)).find((order) => (order?.payments.length ?? 0) > 0);
+    if (!target) return;
+    await undoPayment(target.id);
+  };
+
+  const groupItem = async (_groupOrderId: string, encodedItemId: string, action: string, flag?: ItemFlag | null) => {
+    const [orderId, itemId] = encodedItemId.split(":");
+    if (!orderId || !itemId) return;
+    await mutateItem(orderId, itemId, action, flag);
+  };
+
+  const toggleMergeTable = (table: string) => {
+    setMergeTables((current) => (current.includes(table) ? current.filter((row) => row !== table) : [...current, table]));
+  };
+
+  const saveMerge = async () => {
+    if (mergeTables.length < 2) return;
+    await fetch("/api/table-groups", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ member_tables: mergeTables })
+    });
+    setMergeMode(false);
+    setMergeTables([]);
+    await load();
+  };
+
+  const splitGroup = async (groupId: string) => {
+    await fetch(`/api/table-groups?id=${encodeURIComponent(groupId)}`, { method: "DELETE" });
+    setSelectedGroupId(null);
+    await load();
+  };
+
+  const openServiceForTable = (table: string, title = `Masa ${table}`) => {
+    setServiceTarget({ table_no: table, title });
+  };
+
+  const openServiceForGroup = (view: GroupedOrderView) => {
+    const table = view.group.member_tables.at(-1) ?? view.group.master_table_no;
+    setServiceTarget({ table_no: table, title: `Masa ${view.group.member_tables.join(" + ")}` });
+  };
+
+  const addServiceProduct = async (product: Product) => {
+    if (!serviceTarget) return;
+    const item: OrderItem = {
+      id: product.id,
+      productId: product.id,
+      name: product.name,
+      price: product.price,
+      qty: 1,
+      category: product.category,
+      station: product.station
+    };
+    await fetch("/api/table-items", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ table_no: serviceTarget.table_no, items: [item] })
+    });
+    await load();
+  };
+
+  const enableNotifications = async () => {
+    if (typeof Notification === "undefined" || !("serviceWorker" in navigator)) return;
+    const permission = await Notification.requestPermission();
+    setNotificationsEnabled(permission === "granted");
+    if (permission !== "granted") return;
+    const registration = await navigator.serviceWorker.register("/sw.js");
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return;
+    const json = subscription.toJSON();
+    if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
+      await fetch("/api/push-subscriptions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          endpoint: json.endpoint,
+          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+          userAgent: navigator.userAgent.slice(0, 500)
+        })
+      });
+    }
   };
 
   const logout = async () => {
@@ -124,6 +392,12 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
                 <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" />
               </>
             ) : null}
+            {role === "admin" && tab === "orders" ? (
+              <button onClick={enableNotifications} className={cn("flex h-10 items-center gap-2 rounded-full px-4 text-sm font-bold", notificationsEnabled ? "bg-[color:var(--success)]/15 text-[color:var(--success)]" : "bg-primary text-primary-foreground")}>
+                <Bell className="h-4 w-4" />
+                {notificationsEnabled ? "Canlı" : "Bildirim"}
+              </button>
+            ) : null}
             <a href="/" className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-foreground transition hover:bg-secondary/80">
               Menü
             </a>
@@ -143,17 +417,43 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       {tab === "orders" ? (
         <main className="mx-auto max-w-6xl px-4 py-5">
           {station ? (
-            <StationOrders orders={orders} station={station} loading={loading} onApprove={(id) => updateOrder(id, { status: "approved" })} />
+            <StationOrders orders={orders} station={station} loading={loading} onStatus={(id, status) => updateOrder(id, { status })} />
           ) : (
+            <>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <button onClick={() => { setMergeMode((value) => !value); setMergeTables([]); }} className={cn("inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold", mergeMode ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}>
+                <Link2 className="h-4 w-4" />
+                Masa Birleştir
+              </button>
+              {mergeMode ? (
+                <>
+                  <button onClick={saveMerge} disabled={mergeTables.length < 2} className="rounded-full bg-[color:var(--success)] px-4 py-2 text-sm font-bold text-[color:var(--success-foreground)] disabled:opacity-40">
+                    Seçilenleri Birleştir ({mergeTables.length})
+                  </button>
+                  <button onClick={() => { setMergeMode(false); setMergeTables([]); }} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold">Vazgeç</button>
+                </>
+              ) : null}
+            </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
               {tables.map((table) => {
-                const order = activeByTable.get(table);
+                const row = activeByTable.get(table);
+                const grouped = row && "group" in row ? (row as GroupedOrderView) : null;
+                const order: Order | null = grouped ? grouped.order : row ? (row as Order) : null;
                 const meta = statusMeta[order?.status ?? "empty"];
+                const selectedForMerge = mergeTables.includes(table);
                 return (
                   <button
                     key={table}
-                    onClick={() => order && setSelectedOrderId(order.id)}
-                    className={cn("min-h-32 rounded-3xl border p-4 text-left shadow-[var(--shadow-soft)] transition active:scale-[0.98]", meta.card, order?.status === "new" && "animate-order-pulse")}
+                    onClick={() => {
+                      if (mergeMode) {
+                        toggleMergeTable(table);
+                        return;
+                      }
+                      if (grouped) setSelectedGroupId(grouped.group.id);
+                      else if (order) setSelectedOrderId(order.id);
+                      else openServiceForTable(table);
+                    }}
+                    className={cn("min-h-32 rounded-3xl border p-4 text-left shadow-[var(--shadow-soft)] transition active:scale-[0.98]", meta.card, order?.status === "new" && "animate-order-pulse", selectedForMerge && "ring-4 ring-primary")}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
@@ -164,16 +464,18 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
                     </div>
                     {order ? (
                       <div className="mt-4 space-y-1">
+                        {grouped ? <p className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary"><Link2 className="h-3 w-3" /> {grouped.group.member_tables.join(" + ")}</p> : null}
                         <p className="truncate text-sm font-semibold">{order.items.slice(0, 2).map((item) => `${item.qty}x ${baseName(item.name)}`).join(", ")}</p>
                         <p className="text-xs text-muted-foreground">{displayTime(order.created_at)} · {currency(order.total)}</p>
                       </div>
                     ) : (
-                      <p className="mt-4 text-xs text-muted-foreground">Aktif sipariş yok</p>
+                      <p className="mt-4 text-xs text-muted-foreground">Servis eklemek için dokun</p>
                     )}
                   </button>
                 );
               })}
             </div>
+            </>
           )}
         </main>
       ) : null}
@@ -188,7 +490,41 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           onClose={() => setSelectedOrderId(null)}
           onStatus={(status) => updateOrder(selectedOrder.id, { status })}
           onPayment={(type) => payment(selectedOrder, type)}
+          onUndoPayment={() => undoPayment(selectedOrder.id)}
           onItem={mutateItem}
+          onAddService={() => openServiceForTable(selectedOrder.table_no)}
+        />
+      ) : null}
+
+      {selectedGroup ? (
+        <OrderSheet
+          order={selectedGroup.order}
+          groupMembers={selectedGroup.group.member_tables}
+          onSplit={() => splitGroup(selectedGroup.group.id)}
+          onClose={() => setSelectedGroupId(null)}
+          onStatus={(status) => groupStatus(selectedGroup, status)}
+          onPayment={(type) => groupPayment(selectedGroup, type)}
+          onUndoPayment={() => undoGroupPayment(selectedGroup)}
+          onItem={groupItem}
+          onAddService={() => openServiceForGroup(selectedGroup)}
+        />
+      ) : null}
+
+      {paymentRequest ? (
+        <PaymentModal
+          request={paymentRequest}
+          onChange={(patch) => setPaymentRequest((current) => (current ? { ...current, ...patch } : current))}
+          onClose={() => setPaymentRequest(null)}
+          onSubmit={submitPayment}
+        />
+      ) : null}
+
+      {serviceTarget ? (
+        <AddServiceModal
+          target={serviceTarget}
+          products={products}
+          onClose={() => setServiceTarget(null)}
+          onAdd={addServiceProduct}
         />
       ) : null}
     </div>
@@ -210,7 +546,7 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
   );
 }
 
-function StationOrders({ orders, station, loading, onApprove }: { orders: Order[]; station: "kitchen" | "bar"; loading: boolean; onApprove: (id: string) => void }) {
+function StationOrders({ orders, station, loading, onStatus }: { orders: Order[]; station: "kitchen" | "bar"; loading: boolean; onStatus: (id: string, status: OrderStatus) => void }) {
   const title = station === "kitchen" ? "Mutfak Fişleri" : "Bar Fişleri";
   return (
     <div className="space-y-4">
@@ -241,8 +577,13 @@ function StationOrders({ orders, station, loading, onApprove }: { orders: Order[
                 ))}
               </ul>
               {order.status === "new" ? (
-                <button onClick={() => onApprove(order.id)} className="mt-4 h-11 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground">
+                <button onClick={() => onStatus(order.id, "approved")} className="mt-4 h-11 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground">
                   Hazırlanıyor Yap
+                </button>
+              ) : null}
+              {order.status === "approved" ? (
+                <button onClick={() => onStatus(order.id, "served")} className="mt-4 h-11 w-full rounded-xl bg-amber-500 text-sm font-bold text-white">
+                  Servis Edildi
                 </button>
               ) : null}
             </article>
@@ -253,18 +594,252 @@ function StationOrders({ orders, station, loading, onApprove }: { orders: Order[
   );
 }
 
+function PaymentModal({
+  request,
+  onChange,
+  onClose,
+  onSubmit
+}: {
+  request: PaymentRequest;
+  onChange: (patch: Partial<PaymentRequest>) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+}) {
+  const splitAmounts = request.splitAmounts;
+  const amounts = (splitAmounts.length ? splitAmounts : [request.amount]).map((value) => Number(value));
+  const totalAmount = Number(amounts.reduce((sum, value) => sum + (Number.isFinite(value) ? value : 0), 0).toFixed(2));
+  const invalid = amounts.some((value) => !Number.isFinite(value) || value <= 0) || totalAmount <= 0 || totalAmount > request.max + 0.001;
+  const setAmount = (value: number) => onChange({ amount: String(Number(value.toFixed(2))), splitAmounts: [] });
+  const splitEvenly = (count: number) => {
+    const base = Math.floor((request.max / count) * 100) / 100;
+    const values = Array.from({ length: count }, () => base);
+    values[count - 1] = Number((request.max - base * (count - 1)).toFixed(2));
+    onChange({ amount: String(request.max), splitAmounts: values.map((value) => String(value)) });
+  };
+  const updateSplitAmount = (index: number, value: string) => {
+    const next = splitAmounts.map((amount, rowIndex) => (rowIndex === index ? value.replace(",", ".") : amount));
+    onChange({ amount: String(Number(next.reduce((sum, amount) => sum + (Number(amount) || 0), 0).toFixed(2))), splitAmounts: next });
+  };
+
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end bg-black/50 sm:items-center sm:justify-center">
+      <button className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Geri dön" />
+      <article className="relative w-full rounded-t-3xl bg-card p-5 shadow-2xl sm:max-w-md sm:rounded-3xl">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{request.type === "cash" ? "Nakit Ödeme" : "Kart Ödeme"}</p>
+            <h2 className="mt-1 font-display text-3xl font-bold text-primary">{request.title}</h2>
+          </div>
+          <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Geri dön">
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        {splitAmounts.length ? (
+          <section className="mt-5 grid gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Kişi Tutarları</span>
+            <div className="grid max-h-[34vh] gap-2 overflow-y-auto pr-1">
+              {splitAmounts.map((value, index) => (
+                <label key={index} className="grid grid-cols-[88px_1fr] items-center gap-2 rounded-2xl border border-border bg-background p-2">
+                  <span className="pl-2 text-sm font-bold text-muted-foreground">{index + 1}. kişi</span>
+                  <input
+                    value={value}
+                    onChange={(event) => updateSplitAmount(index, event.target.value)}
+                    inputMode="decimal"
+                    className="h-11 rounded-xl border border-border bg-card px-3 text-right text-lg font-extrabold tabular-nums outline-none focus:border-primary"
+                  />
+                </label>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <label className="mt-5 grid gap-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ödeme tutarı</span>
+            <input
+              value={request.amount}
+              onChange={(event) => onChange({ amount: event.target.value.replace(",", "."), splitAmounts: [] })}
+              inputMode="decimal"
+              className="h-14 rounded-2xl border border-border bg-background px-4 text-2xl font-extrabold tabular-nums outline-none focus:border-primary"
+            />
+          </label>
+        )}
+
+        <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+          <div className="rounded-2xl bg-secondary p-3">
+            <span className="block font-semibold text-muted-foreground">Kalan</span>
+            <span className="font-extrabold">{currency(request.max)}</span>
+          </div>
+          <div className="rounded-2xl bg-secondary p-3 text-right">
+            <span className="block font-semibold text-muted-foreground">Alınacak</span>
+            <span className="font-extrabold">{currency(totalAmount)}</span>
+          </div>
+        </div>
+
+        <section className="mt-4 rounded-2xl border border-border bg-background p-3">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hesabı Böl</span>
+            <button onClick={() => setAmount(request.max)} className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">
+              Tamamı
+            </button>
+          </div>
+          <div className="grid grid-cols-4 gap-2">
+            {[2, 3, 4, 5].map((count) => (
+              <button
+                key={count}
+                onClick={() => splitEvenly(count)}
+                className="h-10 rounded-xl bg-secondary text-sm font-bold text-foreground"
+              >
+                {count} kişi
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 grid grid-cols-3 gap-2">
+            {[25, 50, 75].map((percent) => (
+              <button
+                key={percent}
+                onClick={() => setAmount((request.max * percent) / 100)}
+                className="h-10 rounded-xl bg-secondary text-sm font-bold text-foreground"
+              >
+                %{percent}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button onClick={onClose} className="h-12 rounded-xl bg-secondary text-sm font-bold text-foreground">
+            Geri Dön
+          </button>
+          <button onClick={onSubmit} disabled={invalid} className="h-12 rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-40">
+            Ödemeyi Kaydet
+          </button>
+        </div>
+      </article>
+    </div>
+  );
+}
+
+function AddServiceModal({
+  target,
+  products,
+  onClose,
+  onAdd
+}: {
+  target: ServiceTarget;
+  products: Product[];
+  onClose: () => void;
+  onAdd: (product: Product) => Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const normalizedQuery = query.trim().toLocaleLowerCase("tr-TR");
+  const visibleProducts = products.filter((product) => {
+    if (!normalizedQuery) return true;
+    return `${product.name} ${product.description}`.toLocaleLowerCase("tr-TR").includes(normalizedQuery);
+  });
+
+  const add = async (product: Product) => {
+    setAddingId(product.id);
+    try {
+      await onAdd(product);
+    } finally {
+      setAddingId(null);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-end bg-black/50 sm:items-center sm:justify-center">
+      <button className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Kapat" />
+      <article className="relative max-h-[92vh] w-full overflow-hidden rounded-t-3xl bg-card shadow-2xl sm:max-w-3xl sm:rounded-3xl">
+        <header className="flex items-center gap-3 border-b border-border bg-card px-5 py-4">
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Masa Aç / Sipariş Ekle</p>
+            <h2 className="truncate font-display text-2xl font-bold text-primary">{target.title}</h2>
+          </div>
+          <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Kapat">
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+
+        <div className="border-b border-border p-4">
+          <input
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Ürün ara"
+            className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm outline-none focus:border-primary"
+          />
+        </div>
+
+        <div className="max-h-[68vh] overflow-y-auto p-4">
+          <div className="space-y-5">
+            {categories.map((category) => {
+              const rows = visibleProducts.filter((product) => product.category === category.id);
+              if (!rows.length) return null;
+              return (
+                <section key={category.id}>
+                  <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{category.label}</h3>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {rows.map((product) => {
+                      const disabled = isAvailabilityDisabled(product.availability);
+                      const stockOut = product.stockState === "out";
+                      const unavailable = disabled || stockOut;
+                      return (
+                        <button
+                          key={product.id}
+                          onClick={() => add(product)}
+                          disabled={unavailable || addingId === product.id}
+                          className={cn(
+                            "grid min-h-24 grid-cols-[72px_1fr_auto] gap-3 rounded-2xl border border-border bg-background p-2 text-left transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45",
+                            !unavailable && "hover:border-primary/50 hover:bg-primary/5"
+                          )}
+                        >
+                          <Image src={product.image} alt={product.name} width={72} height={72} className="h-[72px] w-[72px] rounded-xl object-cover" />
+                          <span className="min-w-0 self-center">
+                            <span className="block font-bold leading-snug">{product.name}</span>
+                            <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{product.description}</span>
+                            {product.stockState === "low" ? <span className="mt-1 inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700">Az kaldı</span> : null}
+                            {unavailable ? <span className="mt-1 inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">Kapalı</span> : null}
+                          </span>
+                          <span className="self-center text-right">
+                            <span className="block whitespace-nowrap text-sm font-extrabold text-primary">{currency(product.price)}</span>
+                            <span className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary">
+                              <Plus className="h-4 w-4" />
+                            </span>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </div>
+      </article>
+    </div>
+  );
+}
+
 function OrderSheet({
   order,
+  groupMembers,
+  onSplit,
   onClose,
   onStatus,
   onPayment,
-  onItem
+  onUndoPayment,
+  onItem,
+  onAddService
 }: {
   order: Order;
+  groupMembers?: string[];
+  onSplit?: () => void;
   onClose: () => void;
   onStatus: (status: OrderStatus) => void;
   onPayment: (type: PaymentType) => void;
+  onUndoPayment?: () => void;
   onItem: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
+  onAddService?: () => void;
 }) {
   const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
   const remaining = Math.max(0, Number((order.total - paid).toFixed(2)));
@@ -282,6 +857,13 @@ function OrderSheet({
             <span className={cn("inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider", statusMeta[order.status].chip)}>{statusMeta[order.status].label}</span>
             <p className="mt-1 text-xs text-muted-foreground">{displayTime(order.created_at)} · {order.items.reduce((sum, item) => sum + item.qty, 0)} ürün</p>
           </div>
+          {groupMembers?.length ? <p className="hidden rounded-full bg-primary/10 px-2 py-1 text-[10px] font-bold text-primary sm:inline-flex"><Link2 className="mr-1 h-3 w-3" /> {groupMembers.join(" + ")}</p> : null}
+          {onSplit ? (
+            <button onClick={onSplit} className="hidden h-10 items-center gap-2 rounded-full bg-secondary px-3 text-xs font-bold sm:flex">
+              <Unlink className="h-4 w-4" />
+              Ayır
+            </button>
+          ) : null}
           <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary">
             <X className="h-5 w-5" />
           </button>
@@ -320,10 +902,13 @@ function OrderSheet({
 
           <div className="grid grid-cols-2 gap-2">
             {order.status === "new" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Onayla" onClick={() => onStatus("approved")} className="bg-primary text-primary-foreground" /> : null}
+            {order.status === "approved" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Servis Edildi" onClick={() => onStatus("served")} className="bg-amber-500 text-white" /> : null}
+            {onAddService ? <ActionButton icon={<Plus className="h-4 w-4" />} label="Servis Ekle" onClick={onAddService} className="bg-secondary text-foreground" /> : null}
             <ActionButton icon={<Wallet className="h-4 w-4" />} label="Nakit" onClick={() => onPayment("cash")} className="bg-[color:var(--success)] text-[color:var(--success-foreground)]" disabled={remaining <= 0} />
             <ActionButton icon={<CreditCard className="h-4 w-4" />} label="Kart" onClick={() => onPayment("card")} className="bg-primary text-primary-foreground" disabled={remaining <= 0} />
+            {order.payments.length > 0 && onUndoPayment ? <ActionButton icon={<Minus className="h-4 w-4" />} label="Son Ödemeyi Geri Al" onClick={onUndoPayment} className="bg-amber-500/15 text-amber-700" /> : null}
             <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => onStatus("completed")} className="bg-secondary text-foreground" />
-            <ActionButton icon={<X className="h-4 w-4" />} label="İptal" onClick={() => onStatus("cancelled")} className="bg-destructive text-destructive-foreground" />
+            <ActionButton icon={<X className="h-4 w-4" />} label="Geri Dön" onClick={onClose} className="bg-secondary text-foreground" />
           </div>
         </div>
       </article>
@@ -389,11 +974,53 @@ function SmallButton({ icon, label, onClick, danger }: { icon?: React.ReactNode;
   );
 }
 
+function ConfirmModal({
+  title,
+  message,
+  confirmLabel,
+  onCancel,
+  onConfirm
+}: {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[70] flex items-end bg-black/50 sm:items-center sm:justify-center">
+      <button className="absolute inset-0 cursor-default" onClick={onCancel} aria-label="Geri dön" />
+      <article className="relative w-full rounded-t-3xl bg-card p-5 shadow-2xl sm:max-w-md sm:rounded-3xl">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Onay</p>
+            <h2 className="mt-1 font-display text-3xl font-bold text-primary">{title}</h2>
+          </div>
+          <button onClick={onCancel} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Geri dön">
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+        <p className="mt-4 text-sm leading-relaxed text-muted-foreground">{message}</p>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button onClick={onCancel} className="h-12 rounded-xl bg-secondary text-sm font-bold text-foreground">
+            Geri Dön
+          </button>
+          <button onClick={onConfirm} className="h-12 rounded-xl bg-destructive text-sm font-bold text-destructive-foreground">
+            {confirmLabel}
+          </button>
+        </div>
+      </article>
+    </div>
+  );
+}
+
 function RegisterView({ role }: { role: StaffRole }) {
   const [dayOffset, setDayOffset] = useState(0);
   const [orders, setOrders] = useState<Order[]>([]);
   const [closure, setClosure] = useState<{ closed_at: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
+  const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
   const range = useMemo(() => todayRangeIstanbul(dayOffset), [dayOffset]);
 
   const load = useCallback(async () => {
@@ -417,13 +1044,19 @@ function RegisterView({ role }: { role: StaffRole }) {
   const card = orders.flatMap((order) => order.payments).filter((payment) => payment.type === "card").reduce((sum, payment) => sum + payment.amount, 0);
   const cancelled = orders.filter((order) => order.status === "cancelled").length;
 
-  const closeRegister = async () => {
-    if (!window.confirm(`${range.label} için kasayı kapatmak istiyor musunuz?`)) return;
+  const confirmCloseRegister = async () => {
     await fetch("/api/day-closures", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ date: range.date })
     });
+    setCloseConfirmOpen(false);
+    await load();
+  };
+
+  const confirmReopenRegister = async () => {
+    await fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}`, { method: "DELETE" });
+    setReopenConfirmOpen(false);
     await load();
   };
 
@@ -440,8 +1073,8 @@ function RegisterView({ role }: { role: StaffRole }) {
           <button onClick={() => setDayOffset((value) => Math.min(0, value + 1))} disabled={dayOffset === 0} className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary disabled:opacity-40">›</button>
         </div>
         {role === "admin" || role === "kasiyer" ? (
-          <button onClick={closeRegister} disabled={!!closure} className="rounded-full bg-destructive px-5 py-2.5 text-sm font-bold text-destructive-foreground disabled:opacity-50">
-            {closure ? "Kasa Kapatıldı" : "Kasayı Kapat"}
+          <button onClick={() => (closure ? setReopenConfirmOpen(true) : setCloseConfirmOpen(true))} className={cn("rounded-full px-5 py-2.5 text-sm font-bold", closure ? "bg-secondary text-foreground" : "bg-destructive text-destructive-foreground")}>
+            {closure ? "Kasayı Geri Aç" : "Kasayı Kapat"}
           </button>
         ) : null}
       </div>
@@ -486,6 +1119,25 @@ function RegisterView({ role }: { role: StaffRole }) {
           </ul>
         )}
       </section>
+
+      {closeConfirmOpen ? (
+        <ConfirmModal
+          title="Kasayı Kapat"
+          message={`${range.label} için kasayı kapatmak istiyor musunuz?`}
+          confirmLabel="Kasayı Kapat"
+          onCancel={() => setCloseConfirmOpen(false)}
+          onConfirm={confirmCloseRegister}
+        />
+      ) : null}
+      {reopenConfirmOpen ? (
+        <ConfirmModal
+          title="Kasayı Geri Aç"
+          message={`${range.label} için kasa kapanışı geri alınsın mı?`}
+          confirmLabel="Kasayı Geri Aç"
+          onCancel={() => setReopenConfirmOpen(false)}
+          onConfirm={confirmReopenRegister}
+        />
+      ) : null}
     </main>
   );
 }
@@ -503,12 +1155,22 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
   const [totalTables, setTotalTables] = useState(settings.total_tables);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [availability, setAvailability] = useState<Record<string, ProductAvailability>>({});
   const [newStaff, setNewStaff] = useState({ name: "", password: "", role: "garson" as StaffRole });
+  const [productForm, setProductForm] = useState<ProductForm>(() => emptyProductForm());
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [deleteProductTarget, setDeleteProductTarget] = useState<Product | null>(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [expandedProductCategories, setExpandedProductCategories] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(categories.map((category) => [category.id, category.id !== "İçecekler"]))
+  );
 
   const load = useCallback(async () => {
-    const [staffResponse, productsResponse] = await Promise.all([fetch("/api/staff"), fetch("/api/products")]);
+    const [staffResponse, productsResponse, availabilityResponse] = await Promise.all([fetch("/api/staff"), fetch("/api/products"), fetch("/api/product-availability")]);
     setStaff(((await staffResponse.json()) as { staff: StaffMember[] }).staff);
     setProducts(((await productsResponse.json()) as { products: Product[] }).products);
+    const rows = ((await availabilityResponse.json()) as { availability: ProductAvailability[] }).availability;
+    setAvailability(Object.fromEntries(rows.map((row) => [row.product_key, row])));
   }, []);
 
   useEffect(() => {
@@ -540,12 +1202,99 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
     await load();
   };
 
+  const resetProductForm = () => {
+    setEditingProductId(null);
+    setProductForm(emptyProductForm());
+  };
+
+  const editProduct = (product: Product) => {
+    setEditingProductId(product.id);
+    setProductForm({
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      subcategory: product.subcategory ?? "",
+      description: product.description,
+      price: String(product.price),
+      image: product.image,
+      station: product.station ?? ""
+    });
+  };
+
+  const saveProduct = async () => {
+    const payload = {
+      id: productForm.id.trim(),
+      name: productForm.name.trim(),
+      category: productForm.category,
+      subcategory: productForm.subcategory.trim(),
+      description: productForm.description.trim(),
+      price: Number(productForm.price),
+      image: productForm.image.trim(),
+      station: productForm.station || null
+    };
+    const response = await fetch("/api/products", {
+      method: editingProductId ? "PATCH" : "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!response.ok) return;
+    resetProductForm();
+    await load();
+  };
+
+  const deleteMenuProduct = async () => {
+    if (!deleteProductTarget) return;
+    await fetch(`/api/products?id=${encodeURIComponent(deleteProductTarget.id)}`, { method: "DELETE" });
+    setDeleteProductTarget(null);
+    if (editingProductId === deleteProductTarget.id) resetProductForm();
+    await load();
+  };
+
+  const uploadProductImage = async (file: File | null) => {
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch("/api/uploads/menu-image", { method: "POST", body: formData });
+      if (!response.ok) return;
+      const json = (await response.json()) as { url: string };
+      setProductForm((value) => ({ ...value, image: json.url }));
+    } finally {
+      setUploadingImage(false);
+    }
+  };
+
   const station = async (id: string, value: Product["station"]) => {
     await fetch("/api/products", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, station: value })
     });
+    await load();
+  };
+
+  const setStock = async (product: Product, stock_state: StockState | null) => {
+    await fetch("/api/product-availability", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ product_key: productKey(product.name), stock_state })
+    });
+    await load();
+  };
+
+  const setDisabled = async (product: Product, mode: "today" | "forever" | null) => {
+    const disabledUntil = mode === "today" ? endOfTodayIstanbul() : null;
+    const product_key = productKey(product.name);
+    if (mode === null) {
+      await fetch(`/api/product-availability?product_key=${encodeURIComponent(product_key)}`, { method: "DELETE" });
+    } else {
+      await fetch("/api/product-availability", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ product_key, disabled: true, disabled_mode: mode, disabled_until: disabledUntil })
+      });
+    }
     await load();
   };
 
@@ -589,6 +1338,124 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       </section>
 
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold">Menü Ürünleri</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Ürün ekleyin, düzenleyin veya menüden kaldırın.</p>
+          </div>
+          {editingProductId ? (
+            <button onClick={resetProductForm} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold">
+              Yeni Ürün
+            </button>
+          ) : null}
+        </div>
+
+        <div className="rounded-2xl border border-border bg-background p-4">
+          <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_260px]">
+            <div className="grid content-start gap-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ürün Adı</span>
+                  <input value={productForm.name} onChange={(event) => setProductForm((value) => ({ ...value, name: event.target.value }))} className="h-11 rounded-xl border border-border bg-card px-3" />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Kategori</span>
+                  <select value={productForm.category} onChange={(event) => setProductForm((value) => ({ ...value, category: event.target.value }))} className="h-11 rounded-xl border border-border bg-card px-3">
+                    {categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Fiyat</span>
+                  <input value={productForm.price} onChange={(event) => setProductForm((value) => ({ ...value, price: event.target.value.replace(",", ".") }))} inputMode="decimal" className="h-11 rounded-xl border border-border bg-card px-3" />
+                </label>
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Fiş Ekranı</span>
+                  <select value={productForm.station} onChange={(event) => setProductForm((value) => ({ ...value, station: event.target.value as ProductForm["station"] }))} className="h-11 rounded-xl border border-border bg-card px-3">
+                    <option value="">Yok</option>
+                    <option value="kitchen">Mutfak</option>
+                    <option value="bar">Bar</option>
+                  </select>
+                </label>
+              </div>
+              <div className="grid gap-4 md:grid-cols-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Alt Kategori</span>
+                  <input value={productForm.subcategory} onChange={(event) => setProductForm((value) => ({ ...value, subcategory: event.target.value }))} className="h-11 rounded-xl border border-border bg-card px-3" />
+                </label>
+                <label className="flex flex-col gap-1 md:row-span-2">
+                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Açıklama</span>
+                  <textarea value={productForm.description} onChange={(event) => setProductForm((value) => ({ ...value, description: event.target.value }))} rows={5} className="min-h-28 rounded-xl border border-border bg-card px-3 py-2" />
+                </label>
+              </div>
+            </div>
+
+            <div className="grid content-start gap-3 md:grid-cols-[220px_1fr] 2xl:grid-cols-1">
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-secondary">
+                {productForm.image ? <Image src={productForm.image} alt="" fill className="object-cover" /> : null}
+              </div>
+              <div className="grid content-start gap-3">
+                <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-secondary px-4 text-sm font-bold text-foreground">
+                  <Upload className="h-4 w-4" />
+                  {uploadingImage ? "Yükleniyor..." : "Görsel Yükle"}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={(event) => uploadProductImage(event.target.files?.[0] ?? null)} />
+                </label>
+                <button onClick={saveProduct} disabled={uploadingImage} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+                  {editingProductId ? "Güncelle" : "Ekle"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-4 space-y-3">
+          {categories.map((category) => {
+            const rows = products.filter((product) => product.category === category.id);
+            if (!rows.length) return null;
+            const expanded = expandedProductCategories[category.id] ?? false;
+            const splitBySubcategory = rows.some((product) => product.subcategory?.trim());
+            return (
+              <section key={category.id} className="overflow-hidden rounded-2xl border border-border">
+                <button
+                  onClick={() => setExpandedProductCategories((value) => ({ ...value, [category.id]: !expanded }))}
+                  className="flex w-full items-center justify-between gap-3 bg-secondary/60 px-4 py-3 text-left"
+                >
+                  <span className="font-bold">{category.label}</span>
+                  <span className="rounded-full bg-card px-2 py-1 text-xs font-bold text-muted-foreground">{rows.length} ürün</span>
+                </button>
+                {expanded ? (
+                  <div className="divide-y divide-border">
+                    {(splitBySubcategory ? groupProductsBySubcategory(rows) : [{ label: "", products: rows }]).map((group) => (
+                      <section key={group.label || category.id}>
+                        {group.label ? <h3 className="bg-background px-4 py-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{group.label}</h3> : null}
+                        <ul className="divide-y divide-border">
+                          {group.products.map((product) => (
+                            <li key={product.id} className="grid gap-3 px-4 py-3 sm:grid-cols-[64px_1fr_auto]">
+                              <div className="relative h-16 w-16 overflow-hidden rounded-xl bg-secondary">
+                                <Image src={product.image} alt={product.name} fill className="object-cover" />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="break-words font-bold">{product.name}</p>
+                                <p className="text-xs text-muted-foreground">{product.subcategory ? `${product.subcategory} · ` : ""}{currency(product.price)}</p>
+                                <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{product.description}</p>
+                              </div>
+                              <div className="flex items-center gap-2 sm:justify-end">
+                                <button onClick={() => editProduct(product)} className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold">Düzenle</button>
+                                <button onClick={() => setDeleteProductTarget(product)} className="rounded-lg bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive">Sil</button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-xl font-bold">Mutfak / Bar Eşleme</h2>
         <div className="mt-4 space-y-4">
           {categories.map((category) => {
@@ -598,10 +1465,22 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
               <div key={category.id}>
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground">{category.label}</h3>
                 <ul className="divide-y divide-border rounded-2xl border border-border">
-                  {rows.map((product) => (
-                    <li key={product.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
-                      <span className="truncate font-medium">{product.name}</span>
-                      <div className="flex shrink-0 gap-1.5">
+                  {rows.map((product) => {
+                    const key = productKey(product.name);
+                    const productAvailability = availability[key] ?? product.availability ?? null;
+                    const disabled = isAvailabilityDisabled(productAvailability);
+                    const stockState = productAvailability?.stock_state ?? product.stockState ?? null;
+                    return (
+                    <li key={product.id} className={cn("grid gap-3 px-4 py-3 sm:grid-cols-[1fr_auto]", (disabled || stockState === "out") && "bg-destructive/5")}>
+                      <div className="min-w-0">
+                        <span className="break-words font-medium">{product.name}</span>
+                        <div className="mt-1 flex flex-wrap gap-1.5">
+                          {disabled ? <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold uppercase text-destructive">Kapalı</span> : <span className="rounded-full bg-[color:var(--success)]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[color:var(--success)]">Aktif</span>}
+                          {stockState === "low" ? <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700">Az Kaldı</span> : null}
+                          {stockState === "out" ? <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold uppercase text-destructive">Tükendi</span> : null}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap justify-start gap-1.5 sm:justify-end">
                         {[
                           { value: null, label: "-" },
                           { value: "kitchen" as const, label: "Mutfak" },
@@ -615,15 +1494,43 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
                             {item.label}
                           </button>
                         ))}
+                        <span className="mx-1 hidden h-8 w-px bg-border sm:block" />
+                        {[
+                          { value: null, label: "Stokta" },
+                          { value: "low" as const, label: "Az" },
+                          { value: "out" as const, label: "Tükendi" }
+                        ].map((item) => (
+                          <button
+                            key={item.label}
+                            onClick={() => setStock(product, item.value)}
+                            className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold", stockState === item.value || (!stockState && item.value === null) ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                        <button onClick={() => setDisabled(product, "today")} className="rounded-lg bg-destructive/10 px-2.5 py-1.5 text-[11px] font-bold text-destructive">Bugün Kapat</button>
+                        <button onClick={() => setDisabled(product, "forever")} className="rounded-lg bg-destructive/10 px-2.5 py-1.5 text-[11px] font-bold text-destructive">Süresiz</button>
+                        <button onClick={() => setDisabled(product, null)} className="rounded-lg bg-secondary px-2.5 py-1.5 text-[11px] font-bold">Aktif Et</button>
                       </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               </div>
             );
           })}
         </div>
       </section>
+
+      {deleteProductTarget ? (
+        <ConfirmModal
+          title="Ürünü Sil"
+          message={`${deleteProductTarget.name} menüden kaldırılsın mı?`}
+          confirmLabel="Ürünü Sil"
+          onCancel={() => setDeleteProductTarget(null)}
+          onConfirm={deleteMenuProduct}
+        />
+      ) : null}
     </main>
   );
 }
@@ -652,6 +1559,21 @@ function LogsView() {
 
 function baseName(name: string) {
   return name.match(/^(.+?) \((.+)\)$/)?.[1] ?? name;
+}
+
+function endOfTodayIstanbul() {
+  const now = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const endUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1, 0, 0, 0, 0);
+  return new Date(endUtc - 3 * 60 * 60 * 1000).toISOString();
+}
+
+function groupProductsBySubcategory(products: Product[]) {
+  const groups = new Map<string, Product[]>();
+  for (const product of products) {
+    const label = product.subcategory?.trim() || "Diğer";
+    groups.set(label, [...(groups.get(label) ?? []), product]);
+  }
+  return Array.from(groups, ([label, products]) => ({ label, products }));
 }
 
 function variants(name: string) {
