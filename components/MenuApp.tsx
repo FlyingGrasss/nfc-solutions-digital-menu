@@ -3,7 +3,11 @@
 import Image from "next/image";
 import { Check, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { categories, products as defaultProducts, restaurant } from "@/lib/menu-data";
+import {
+  categories,
+  products as defaultProducts,
+  restaurant,
+} from "@/lib/menu-data";
 import type { OptionGroup, OrderItem, Product } from "@/lib/types";
 import { cn, currency, isAvailabilityDisabled } from "@/lib/utils";
 
@@ -15,10 +19,14 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [manualTable, setManualTable] = useState("");
   const [confirmedManualTable, setConfirmedManualTable] = useState("");
-  const [drawer, setDrawer] = useState<"closed" | "review" | "success">("closed");
+  const [drawer, setDrawer] = useState<"closed" | "review" | "success">(
+    "closed",
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [expandedSubcategories, setExpandedSubcategories] = useState<Record<string, boolean>>({});
+  const [expandedSubcategories, setExpandedSubcategories] = useState<
+    Record<string, boolean>
+  >({});
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   useEffect(() => {
@@ -50,17 +58,29 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
 
   const scrollTo = (categoryId: string) => {
     setActiveCategory(categoryId);
-    sectionRefs.current[categoryId]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    sectionRefs.current[categoryId]?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
   };
 
-  const addToCart = (product: Product, qty: number, optionText?: string, optionPrice?: number) => {
-    const displayName = optionText ? `${product.name} (${optionText})` : product.name;
+  const addToCart = (
+    product: Product,
+    qty: number,
+    optionText?: string,
+    optionPrice?: number,
+  ) => {
+    const displayName = optionText
+      ? `${product.name} (${optionText})`
+      : product.name;
     const price = optionPrice ?? product.price;
     const key = `${product.id}:${optionText ?? ""}:${price}`;
     setCart((items) => {
       const found = items.find((item) => item.key === key);
       if (found) {
-        return items.map((item) => (item.key === key ? { ...item, qty: item.qty + qty } : item));
+        return items.map((item) =>
+          item.key === key ? { ...item, qty: item.qty + qty } : item,
+        );
       }
       return [
         ...items,
@@ -72,8 +92,8 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
           price,
           qty,
           category: product.category,
-          station: product.station
-        }
+          station: product.station,
+        },
       ];
     });
   };
@@ -81,8 +101,12 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
   const changeQty = (key: string, delta: number) => {
     setCart((items) =>
       items
-        .map((item) => (item.key === key ? { ...item, qty: Math.max(1, item.qty + delta) } : item))
-        .filter((item) => item.qty > 0)
+        .map((item) =>
+          item.key === key
+            ? { ...item, qty: Math.max(1, item.qty + delta) }
+            : item,
+        )
+        .filter((item) => item.qty > 0),
     );
   };
 
@@ -90,7 +114,9 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
     setCart((items) => items.filter((item) => item.key !== key));
   };
 
-  const phoneHref = restaurant.contact.phone ? `tel:${restaurant.contact.phone.replace(/\s+/g, "")}` : "#";
+  const phoneHref = restaurant.contact.phone
+    ? `tel:${restaurant.contact.phone.replace(/\s+/g, "")}`
+    : "#";
 
   const submitOrder = async () => {
     if (!tableNo || cart.length === 0) return;
@@ -102,14 +128,16 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           table_no: tableNo,
-          items: cart.map(({ key: _key, ...item }) => item)
-        })
+          items: cart.map(({ key: _key, ...item }) => item),
+        }),
       });
       if (!response.ok) throw new Error("Sipariş gönderilemedi");
       setCart([]);
       setDrawer("success");
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : "Sipariş gönderilemedi");
+      setSubmitError(
+        error instanceof Error ? error.message : "Sipariş gönderilemedi",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -121,38 +149,104 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
     setConfirmedManualTable(table);
     const url = new URL(window.location.href);
     url.searchParams.set("table", table);
-    window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    window.history.replaceState(
+      null,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
   };
 
   return (
     <div className="min-h-screen pb-28">
-      <section aria-label="Bi Urla" className="relative isolate overflow-hidden text-white">
-        <Image src={categories[0].image} alt="" fill priority className="object-cover" />
-        <video src={restaurant.heroVideo} autoPlay muted loop playsInline preload="auto" aria-hidden="true" className="absolute inset-0 h-full w-full object-cover" />
-        <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0.78)_60%,rgba(0,0,0,0.92)_100%)]" />
-        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-[#1a0a0e]" />
+      <section
+        aria-label="Pizza Venedik"
+        className="relative isolate overflow-hidden text-white"
+      >
+        <Image
+          src={categories[0].image}
+          alt=""
+          fill
+          priority
+          className="object-cover"
+        />
+        <video
+          src={restaurant.heroVideo}
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0.78)_60%,rgba(0,0,0,0.92)_100%)]"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-black/40 via-transparent to-[#1a0a0e]"
+        />
         <div className="relative z-10 mx-auto flex min-h-[88dvh] w-full max-w-md flex-col items-center px-6 pb-10 pt-14">
           <div className="flex flex-1 flex-col items-center justify-center text-center">
-            <span aria-hidden="true" className="mb-5 inline-block h-px w-12 bg-[oklch(0.85_0.08_75)]/70" />
-            <div className="relative rounded-3xl bg-black/45 px-6 py-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/10 backdrop-blur-md">
-              <Image src={restaurant.logo} alt={restaurant.logoAlt} width={320} height={320} loading="eager" className="h-auto w-52 drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]" />
+            <span
+              aria-hidden="true"
+              className="mb-5 inline-block h-px w-12 bg-[oklch(0.85_0.08_75)]/70"
+            />
+            <div className="relative rounded-3xl bg-white px-6 py-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,0.8)] ring-1 ring-white/10 backdrop-blur-md">
+              <Image
+                src={restaurant.logo}
+                alt={restaurant.logoAlt}
+                width={320}
+                height={320}
+                loading="eager"
+                className="h-auto w-52 drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]"
+              />
             </div>
-            <p className="mt-5 text-[0.7rem] font-medium uppercase tracking-[0.42em] text-white/80">Urla · Lezzet & Atmosfer</p>
+            <p className="mt-5 text-[0.7rem] font-medium uppercase tracking-[0.42em] text-white/80">
+              İzmir · 1979'dan Beri
+            </p>
           </div>
-          <nav aria-label="Bi Urla menü" className="flex w-full flex-col gap-3">
-            <button type="button" onClick={() => scrollTo("Ana Yemekler")} className="block w-full rounded-2xl bg-[oklch(0.42_0.13_25)]/95 px-6 py-4 text-center ring-1 ring-white/15 backdrop-blur-md transition-all active:scale-[0.98]">
-              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">YEMEKLER</span>
+          <nav
+            aria-label="Pizza Venedik menü"
+            className="flex w-full flex-col gap-3"
+          >
+            <button
+              type="button"
+              onClick={() => scrollTo("Pizzalar")}
+              className="block w-full rounded-2xl bg-[oklch(0.42_0.13_25)]/95 px-6 py-4 text-center ring-1 ring-white/15 backdrop-blur-md transition-all active:scale-[0.98]"
+            >
+              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
+                PİZZALAR
+              </span>
             </button>
-            <a href={phoneHref} className="block w-full rounded-2xl bg-white/10 px-6 py-4 text-center ring-1 ring-white/20 backdrop-blur-md transition-all active:scale-[0.98]">
-              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">REZERVASYON</span>
+            <a
+              href={phoneHref}
+              className="block w-full rounded-2xl bg-white/10 px-6 py-4 text-center ring-1 ring-white/20 backdrop-blur-md transition-all active:scale-[0.98]"
+            >
+              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
+                REZERVASYON
+              </span>
             </a>
-            <button type="button" onClick={() => scrollTo("İçecekler")} className="block w-full rounded-2xl bg-[oklch(0.42_0.13_25)]/80 px-6 py-4 text-center ring-1 ring-white/15 backdrop-blur-md transition-all active:scale-[0.98]">
-              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">İÇECEKLER</span>
+            <button
+              type="button"
+              onClick={() => scrollTo("İçecekler")}
+              className="block w-full rounded-2xl bg-[oklch(0.42_0.13_25)]/80 px-6 py-4 text-center ring-1 ring-white/15 backdrop-blur-md transition-all active:scale-[0.98]"
+            >
+              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
+                İÇECEKLER
+              </span>
             </button>
           </nav>
-          <p className="mt-6 text-center text-[0.65rem] uppercase tracking-[0.25em] text-white/60">NFC/QR Menü · Masada Sipariş</p>
+          <p className="mt-6 text-center text-[0.65rem] uppercase tracking-[0.25em] text-white/60">
+            NFC/QR Menü · Masada Sipariş
+          </p>
           <div className="mt-auto flex w-full flex-col items-center gap-2 pt-8">
-            <a href={phoneHref} aria-label="İletişim için telefon numarasını ara" className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-medium text-white/90 ring-1 ring-white/20 transition active:scale-[0.98]">
+            <a
+              href={phoneHref}
+              aria-label="İletişim için telefon numarasını ara"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-medium text-white/90 ring-1 ring-white/20 transition active:scale-[0.98]"
+            >
               İletişim
             </a>
           </div>
@@ -167,9 +261,16 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
               className="group overflow-hidden rounded-2xl border border-primary/15 bg-card text-left shadow-[var(--shadow-soft)] transition active:scale-[0.98]"
             >
               <div className="relative aspect-[4/3] overflow-hidden">
-                <Image src={category.image} alt={category.label} fill className="object-cover transition duration-300 group-hover:scale-105" />
+                <Image
+                  src={category.image}
+                  alt={category.label}
+                  fill
+                  className="object-cover transition duration-300 group-hover:scale-105"
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
-                <span className="absolute bottom-3 left-3 font-display text-xl font-bold text-white">{category.label}</span>
+                <span className="absolute bottom-3 left-3 font-display text-xl font-bold text-white">
+                  {category.label}
+                </span>
               </div>
             </button>
           ))}
@@ -186,7 +287,7 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
                 "shrink-0 rounded-full border px-5 py-2 font-display text-sm font-semibold uppercase tracking-wider transition",
                 activeCategory === category.id
                   ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-warm)]"
-                  : "border-primary/25 bg-card text-primary hover:border-primary/50"
+                  : "border-primary/25 bg-card text-primary hover:border-primary/50",
               )}
             >
               {category.label}
@@ -209,60 +310,104 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
               <div
                 className={cn(
                   "rounded-3xl p-4 shadow-[var(--shadow-soft)] sm:p-6",
-                  category.dark ? "bg-[#3D0F18] text-[#F5E6D3]" : "border border-primary/15 bg-card"
+                  category.dark
+                    ? "bg-[#3D0F18] text-[#F5E6D3]"
+                    : "border border-primary/15 bg-card",
                 )}
               >
                 <div className="mb-5 flex items-center gap-3">
-                  <span className={cn("h-px flex-1", category.dark ? "bg-[#E8B4A0]/30" : "bg-primary/20")} />
-                  <h2 className={cn("font-display text-2xl font-semibold uppercase tracking-wider", category.dark ? "text-[#F5E6D3]" : "text-primary")}>
+                  <span
+                    className={cn(
+                      "h-px flex-1",
+                      category.dark ? "bg-[#E8B4A0]/30" : "bg-primary/20",
+                    )}
+                  />
+                  <h2
+                    className={cn(
+                      "font-display text-2xl font-semibold uppercase tracking-wider",
+                      category.dark ? "text-[#F5E6D3]" : "text-primary",
+                    )}
+                  >
                     {category.label}
                   </h2>
-                  <span className={cn("h-px flex-1", category.dark ? "bg-[#E8B4A0]/30" : "bg-primary/20")} />
+                  <span
+                    className={cn(
+                      "h-px flex-1",
+                      category.dark ? "bg-[#E8B4A0]/30" : "bg-primary/20",
+                    )}
+                  />
                 </div>
-                <div className={category.dark ? "space-y-6" : "grid grid-cols-1 gap-4 sm:grid-cols-2"}>
+                <div
+                  className={
+                    category.dark
+                      ? "space-y-6"
+                      : "grid grid-cols-1 gap-4 sm:grid-cols-2"
+                  }
+                >
                   {category.dark
                     ? groupProductsBySubcategory(rows).map((group) => {
                         const key = `${category.id}:${group.label}`;
                         const expanded = expandedSubcategories[key] ?? false;
                         return (
-                        <section key={group.label} className="space-y-3">
-                          <button
-                            type="button"
-                            onClick={() => setExpandedSubcategories((value) => ({ ...value, [key]: !expanded }))}
-                            className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8B4A0]/15 bg-[#4A1620] px-4 py-3 text-left"
-                          >
-                            <span className="font-display text-base font-bold uppercase tracking-wider text-[#F5E6D3]">{group.label}</span>
-                            <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8B4A0]/80">
-                              {group.products.length}
-                              {expanded ? <Minus className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-                            </span>
-                          </button>
-                          {expanded ? (
-                            <div className="space-y-3">
-                              {group.products.map((product) => (
-                                <ProductCard
-                                  key={product.id}
-                                  product={product}
-                                  compact
-                                  cartQuantity={cart.filter((item) => item.productId === product.id).reduce((sum, item) => sum + item.qty, 0)}
-                                  onAdd={addToCart}
-                                />
-                              ))}
-                            </div>
-                          ) : null}
-                        </section>
-                      );
-                    })
+                          <section key={group.label} className="space-y-3">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSubcategories((value) => ({
+                                  ...value,
+                                  [key]: !expanded,
+                                }))
+                              }
+                              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8B4A0]/15 bg-[#4A1620] px-4 py-3 text-left"
+                            >
+                              <span className="font-display text-base font-bold uppercase tracking-wider text-[#F5E6D3]">
+                                {group.label}
+                              </span>
+                              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8B4A0]/80">
+                                {group.products.length}
+                                {expanded ? (
+                                  <Minus className="h-4 w-4" />
+                                ) : (
+                                  <Plus className="h-4 w-4" />
+                                )}
+                              </span>
+                            </button>
+                            {expanded ? (
+                              <div className="space-y-3">
+                                {group.products.map((product) => (
+                                  <ProductCard
+                                    key={product.id}
+                                    product={product}
+                                    compact
+                                    cartQuantity={cart
+                                      .filter(
+                                        (item) => item.productId === product.id,
+                                      )
+                                      .reduce((sum, item) => sum + item.qty, 0)}
+                                    onAdd={addToCart}
+                                  />
+                                ))}
+                              </div>
+                            ) : null}
+                          </section>
+                        );
+                      })
                     : rows.map((product) => (
                         <ProductCard
                           key={product.id}
                           product={product}
                           compact={false}
-                          cartQuantity={cart.filter((item) => item.productId === product.id).reduce((sum, item) => sum + item.qty, 0)}
+                          cartQuantity={cart
+                            .filter((item) => item.productId === product.id)
+                            .reduce((sum, item) => sum + item.qty, 0)}
                           onAdd={addToCart}
                         />
                       ))}
-                  {rows.length === 0 ? <p className="py-8 text-center text-sm text-muted-foreground">Bu kategoride ürün yok.</p> : null}
+                  {rows.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-muted-foreground">
+                      Bu kategoride ürün yok.
+                    </p>
+                  ) : null}
                 </div>
               </div>
             </section>
@@ -324,12 +469,17 @@ function ProductCard({
   product,
   compact,
   cartQuantity,
-  onAdd
+  onAdd,
 }: {
   product: Product;
   compact: boolean;
   cartQuantity: number;
-  onAdd: (product: Product, qty: number, optionText?: string, optionPrice?: number) => void;
+  onAdd: (
+    product: Product,
+    qty: number,
+    optionText?: string,
+    optionPrice?: number,
+  ) => void;
 }) {
   const [qty, setQty] = useState(1);
   const [single, setSingle] = useState<Record<string, string>>(() => {
@@ -348,7 +498,9 @@ function ProductCard({
     for (const group of product.options ?? []) {
       if (group.mode === "single") parts.push(single[group.key]);
       if (group.mode === "portion") {
-        const value = group.values.find((row) => row.name === single[group.key]) ?? group.values[0];
+        const value =
+          group.values.find((row) => row.name === single[group.key]) ??
+          group.values[0];
         if (value) {
           parts.push(value.name);
           price = value.price;
@@ -356,78 +508,163 @@ function ProductCard({
       }
       if (group.mode === "multi") {
         const current = multi[group.key] ?? [];
-        if (group.max !== undefined && current.length !== group.max) return { ok: false, parts: [], price };
-        if (group.max === undefined && current.length === 0) return { ok: false, parts: [], price };
+        if (group.max !== undefined && current.length !== group.max)
+          return { ok: false, parts: [], price };
+        if (group.max === undefined && current.length === 0)
+          return { ok: false, parts: [], price };
         parts.push(current.join(" + "));
       }
     }
     return { ok: true, parts, price };
   }, [multi, product.options, product.price, single]);
 
-  const toggleMulti = (group: Extract<OptionGroup, { mode: "multi" }>, value: string) => {
+  const toggleMulti = (
+    group: Extract<OptionGroup, { mode: "multi" }>,
+    value: string,
+  ) => {
     setMulti((current) => {
       const existing = current[group.key] ?? [];
-      if (existing.includes(value)) return { ...current, [group.key]: existing.filter((row) => row !== value) };
-      if (group.max !== undefined && existing.length >= group.max) return current;
+      if (existing.includes(value))
+        return {
+          ...current,
+          [group.key]: existing.filter((row) => row !== value),
+        };
+      if (group.max !== undefined && existing.length >= group.max)
+        return current;
       return { ...current, [group.key]: [...existing, value] };
     });
   };
 
-  const unavailable = isAvailabilityDisabled(product.availability) || product.stockState === "out";
+  const unavailable =
+    isAvailabilityDisabled(product.availability) ||
+    product.stockState === "out";
   const lowStock = product.stockState === "low";
 
   const submit = () => {
     if (!selected.ok || unavailable) return;
-    onAdd(product, qty, selected.parts.length ? selected.parts.join(" • ") : undefined, selected.price);
+    onAdd(
+      product,
+      qty,
+      selected.parts.length ? selected.parts.join(" • ") : undefined,
+      selected.price,
+    );
     setQty(1);
   };
 
   return (
-    <article className={cn("overflow-hidden bg-card shadow-[var(--shadow-soft)]", compact ? "rounded-[20px]" : "rounded-3xl border border-border", unavailable && "opacity-65 grayscale")}>
+    <article
+      className={cn(
+        "overflow-hidden bg-card shadow-[var(--shadow-soft)]",
+        compact ? "rounded-[20px]" : "rounded-3xl border border-border",
+        unavailable && "opacity-65 grayscale",
+      )}
+    >
       <div className={compact ? "flex gap-4 p-4" : ""}>
-        <div className={cn("relative overflow-hidden bg-accent", compact ? "w-[100px] shrink-0 rounded-2xl aspect-[2/3]" : "aspect-[16/10] w-full")}>
-          <Image src={product.image} alt={product.name} fill className={compact ? "object-cover" : "object-cover"} />
+        <div
+          className={cn(
+            "relative overflow-hidden bg-accent",
+            compact
+              ? "w-[100px] shrink-0 rounded-2xl aspect-[2/3]"
+              : "aspect-[16/10] w-full",
+          )}
+        >
+          <Image
+            src={product.image}
+            alt={product.name}
+            fill
+            className={compact ? "object-cover" : "object-cover"}
+          />
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent" />
           <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-sm font-bold text-primary shadow-sm">
             {currency(selected.price)}
           </span>
-          {unavailable ? <span className="absolute right-3 top-3 rounded-full bg-destructive px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-destructive-foreground">Tükendi</span> : null}
-          {!unavailable && lowStock ? <span className="absolute right-3 top-3 rounded-full bg-amber-500 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">Az Kaldı</span> : null}
+          {unavailable ? (
+            <span className="absolute right-3 top-3 rounded-full bg-destructive px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-destructive-foreground">
+              Tükendi
+            </span>
+          ) : null}
+          {!unavailable && lowStock ? (
+            <span className="absolute right-3 top-3 rounded-full bg-amber-500 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-white">
+              Az Kaldı
+            </span>
+          ) : null}
         </div>
-        <div className={cn("space-y-4", compact ? "flex min-w-0 flex-1 flex-col" : "p-5")}>
+        <div
+          className={cn(
+            "space-y-4",
+            compact ? "flex min-w-0 flex-1 flex-col" : "p-5",
+          )}
+        >
           <div>
-            <h3 className="font-display text-lg font-bold leading-snug text-foreground">{product.name}</h3>
-            <p className={cn("mt-2 leading-relaxed text-muted-foreground", compact ? "line-clamp-2 text-xs" : "text-sm")}>{product.description}</p>
+            <h3 className="font-display text-lg font-bold leading-snug text-foreground">
+              {product.name}
+            </h3>
+            <p
+              className={cn(
+                "mt-2 leading-relaxed text-muted-foreground",
+                compact ? "line-clamp-2 text-xs" : "text-sm",
+              )}
+            >
+              {product.description}
+            </p>
           </div>
 
           {product.options?.map((group) => (
             <div key={group.key} className="rounded-2xl bg-secondary/60 p-3">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-foreground">{group.label}</p>
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-foreground">
+                {group.label}
+              </p>
               <div className="flex flex-wrap gap-2">
                 {group.mode === "portion"
                   ? group.values.map((value) => (
                       <button
                         key={value.name}
-                        onClick={() => setSingle((current) => ({ ...current, [group.key]: value.name }))}
+                        onClick={() =>
+                          setSingle((current) => ({
+                            ...current,
+                            [group.key]: value.name,
+                          }))
+                        }
                         className={cn(
                           "min-h-10 rounded-full border px-3 text-sm font-medium transition",
-                          single[group.key] === value.name ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
+                          single[group.key] === value.name
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-border bg-background",
                         )}
                       >
-                        {value.name} <span className="font-bold">{currency(value.price)}</span>
+                        {value.name}{" "}
+                        <span className="font-bold">
+                          {currency(value.price)}
+                        </span>
                       </button>
                     ))
                   : group.values.map((value) => {
-                      const active = group.mode === "single" ? single[group.key] === value : (multi[group.key] ?? []).includes(value);
-                      const disabled = group.mode === "multi" && !active && group.max !== undefined && (multi[group.key] ?? []).length >= group.max;
+                      const active =
+                        group.mode === "single"
+                          ? single[group.key] === value
+                          : (multi[group.key] ?? []).includes(value);
+                      const disabled =
+                        group.mode === "multi" &&
+                        !active &&
+                        group.max !== undefined &&
+                        (multi[group.key] ?? []).length >= group.max;
                       return (
                         <button
                           key={value}
                           disabled={disabled}
-                          onClick={() => (group.mode === "single" ? setSingle((current) => ({ ...current, [group.key]: value })) : toggleMulti(group, value))}
+                          onClick={() =>
+                            group.mode === "single"
+                              ? setSingle((current) => ({
+                                  ...current,
+                                  [group.key]: value,
+                                }))
+                              : toggleMulti(group, value)
+                          }
                           className={cn(
                             "min-h-10 rounded-full border px-3 text-sm font-medium transition disabled:opacity-40",
-                            active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background"
+                            active
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-border bg-background",
                           )}
                         >
                           {value}
@@ -440,11 +677,20 @@ function ProductCard({
 
           <div className="mt-auto flex items-stretch gap-3">
             <div className="flex items-center gap-1 rounded-full bg-secondary p-1">
-              <button onClick={() => setQty((value) => Math.max(1, value - 1))} disabled={qty <= 1} className="flex h-11 w-11 items-center justify-center rounded-full bg-background shadow-sm">
+              <button
+                onClick={() => setQty((value) => Math.max(1, value - 1))}
+                disabled={qty <= 1}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-background shadow-sm"
+              >
                 <Minus className="h-5 w-5 text-primary" />
               </button>
-              <span className="w-8 text-center font-bold tabular-nums">{qty}</span>
-              <button onClick={() => setQty((value) => value + 1)} className="flex h-11 w-11 items-center justify-center rounded-full bg-background shadow-sm">
+              <span className="w-8 text-center font-bold tabular-nums">
+                {qty}
+              </span>
+              <button
+                onClick={() => setQty((value) => value + 1)}
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-background shadow-sm"
+              >
                 <Plus className="h-5 w-5 text-primary" />
               </button>
             </div>
@@ -460,7 +706,11 @@ function ProductCard({
               </span>
             </button>
           </div>
-          {cartQuantity > 0 ? <p className="text-center text-xs font-semibold text-primary">Siparişimde {cartQuantity} adet var</p> : null}
+          {cartQuantity > 0 ? (
+            <p className="text-center text-xs font-semibold text-primary">
+              Siparişimde {cartQuantity} adet var
+            </p>
+          ) : null}
         </div>
       </div>
     </article>
@@ -481,7 +731,7 @@ function CartDrawer({
   onConfirmManualTable,
   onQty,
   onRemove,
-  onSubmit
+  onSubmit,
 }: {
   state: "closed" | "review" | "success";
   tableNo?: string;
@@ -502,16 +752,25 @@ function CartDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/45">
-      <button className="absolute inset-0 cursor-default" aria-label="Kapat" onClick={onClose} />
+      <button
+        className="absolute inset-0 cursor-default"
+        aria-label="Kapat"
+        onClick={onClose}
+      />
       <div className="relative flex max-h-[calc(100dvh-1rem)] w-full flex-col overflow-hidden rounded-t-3xl bg-card shadow-2xl">
         {state === "review" ? (
           <>
             <header className="shrink-0 flex items-start justify-between px-5 pb-1 pt-5">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight">Siparişim</h2>
-                <p className="mt-1 text-xs text-muted-foreground">{cart.reduce((sum, item) => sum + item.qty, 0)} ürün</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {cart.reduce((sum, item) => sum + item.qty, 0)} ürün
+                </p>
               </div>
-              <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary">
+              <button
+                onClick={onClose}
+                className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary"
+              >
                 <X className="h-5 w-5" />
               </button>
             </header>
@@ -521,36 +780,61 @@ function CartDrawer({
                 const base = match?.[1] ?? item.name;
                 const variants = match?.[2]?.split(" • ") ?? [];
                 return (
-                  <div key={item.key} className="rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-soft)]">
+                  <div
+                    key={item.key}
+                    className="rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-soft)]"
+                  >
                     <div className="flex items-start gap-3">
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <p className="break-words font-semibold leading-snug">{base}</p>
+                        <p className="break-words font-semibold leading-snug">
+                          {base}
+                        </p>
                         {variants.length ? (
                           <div className="flex flex-wrap gap-1.5">
                             {variants.map((variant) => (
-                              <span key={variant} className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
+                              <span
+                                key={variant}
+                                className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground"
+                              >
                                 {variant}
                               </span>
                             ))}
                           </div>
                         ) : null}
                         <p className="text-xs text-muted-foreground">
-                          Birim: <span className="font-semibold text-foreground">{currency(item.price)}</span>
+                          Birim:{" "}
+                          <span className="font-semibold text-foreground">
+                            {currency(item.price)}
+                          </span>
                         </p>
                       </div>
-                      <span className="whitespace-nowrap text-sm font-bold text-primary">{currency(item.price * item.qty)}</span>
+                      <span className="whitespace-nowrap text-sm font-bold text-primary">
+                        {currency(item.price * item.qty)}
+                      </span>
                     </div>
                     <div className="mt-3 flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1 rounded-full bg-secondary p-1">
-                        <button onClick={() => onQty(item.key, -1)} disabled={item.qty <= 1} className="flex h-11 w-11 items-center justify-center rounded-full bg-background disabled:opacity-40">
+                        <button
+                          onClick={() => onQty(item.key, -1)}
+                          disabled={item.qty <= 1}
+                          className="flex h-11 w-11 items-center justify-center rounded-full bg-background disabled:opacity-40"
+                        >
                           <Minus className="h-5 w-5 text-primary" />
                         </button>
-                        <span className="w-9 text-center font-bold tabular-nums">{item.qty}</span>
-                        <button onClick={() => onQty(item.key, 1)} className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                        <span className="w-9 text-center font-bold tabular-nums">
+                          {item.qty}
+                        </span>
+                        <button
+                          onClick={() => onQty(item.key, 1)}
+                          className="flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground"
+                        >
                           <Plus className="h-5 w-5" />
                         </button>
                       </div>
-                      <button onClick={() => onRemove(item.key)} className="flex h-11 w-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                      <button
+                        onClick={() => onRemove(item.key)}
+                        className="flex h-11 w-11 items-center justify-center rounded-full bg-destructive/10 text-destructive"
+                      >
                         <Trash2 className="h-5 w-5" />
                       </button>
                     </div>
@@ -560,19 +844,31 @@ function CartDrawer({
             </div>
             <footer className="shrink-0 space-y-3 border-t border-border bg-card/95 px-5 pb-4 pt-4">
               <div className="flex items-end justify-between">
-                <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">Toplam</span>
-                <span className="text-3xl font-extrabold tabular-nums">{currency(total)}</span>
+                <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+                  Toplam
+                </span>
+                <span className="text-3xl font-extrabold tabular-nums">
+                  {currency(total)}
+                </span>
               </div>
               {!hasConfirmedTable ? (
                 <div className="grid gap-2 rounded-xl border border-primary/20 bg-secondary/60 p-3 text-sm">
                   <label className="grid gap-2">
-                    <span className="font-semibold text-foreground">Masa bilgisi bulunamadı. Masa numaranızı giriniz.</span>
+                    <span className="font-semibold text-foreground">
+                      Masa bilgisi bulunamadı. Masa numaranızı giriniz.
+                    </span>
                     <span className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                       <span className="relative">
-                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">Masa:</span>
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-muted-foreground">
+                          Masa:
+                        </span>
                         <input
                           value={manualTable}
-                          onChange={(event) => onManualTable(event.target.value.replace(/[^\dA-Za-z-]/g, ""))}
+                          onChange={(event) =>
+                            onManualTable(
+                              event.target.value.replace(/[^\dA-Za-z-]/g, ""),
+                            )
+                          }
                           inputMode="numeric"
                           placeholder="No"
                           className="h-11 w-full rounded-xl border border-border bg-background px-3 pl-16 text-base font-bold outline-none focus:border-primary"
@@ -601,12 +897,16 @@ function CartDrawer({
                 </div>
               ) : null}
               <button
-                disabled={!hasConfirmedTable || cart.length === 0 || isSubmitting}
+                disabled={
+                  !hasConfirmedTable || cart.length === 0 || isSubmitting
+                }
                 onClick={onSubmit}
                 className="relative h-14 w-full overflow-hidden rounded-2xl text-base font-bold text-primary-foreground shadow-[var(--shadow-warm)] disabled:opacity-50"
                 style={{ background: "var(--gradient-warm)" }}
               >
-                <span className="relative z-10">{isSubmitting ? "Gönderiliyor..." : "Siparişi Onayla"}</span>
+                <span className="relative z-10">
+                  {isSubmitting ? "Gönderiliyor..." : "Siparişi Onayla"}
+                </span>
                 <span className="animate-flashlight pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 skew-x-12 bg-gradient-to-r from-transparent via-white/40 to-transparent" />
               </button>
             </footer>
@@ -617,8 +917,14 @@ function CartDrawer({
               <Check className="h-10 w-10" strokeWidth={3} />
             </div>
             <h3 className="mt-6 text-2xl font-bold">Siparişiniz alındı</h3>
-            <p className="mt-2 text-sm text-muted-foreground">Masa {tableNo} - siparişiniz hazırlanıyor.</p>
-            <button onClick={onClose} className="mt-8 h-12 w-full rounded-xl font-bold text-primary-foreground" style={{ background: "var(--gradient-warm)" }}>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Masa {tableNo} - siparişiniz hazırlanıyor.
+            </p>
+            <button
+              onClick={onClose}
+              className="mt-8 h-12 w-full rounded-xl font-bold text-primary-foreground"
+              style={{ background: "var(--gradient-warm)" }}
+            >
               Menüye Dön
             </button>
           </div>

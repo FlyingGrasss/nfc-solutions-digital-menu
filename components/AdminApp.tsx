@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { BarChart3, Bell, Check, ChefHat, CreditCard, History, Link2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
+import { BarChart3, Bell, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { categories, restaurant } from "@/lib/menu-data";
 import type { ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, StaffMember, StaffRole, StockState, TableGroup } from "@/lib/types";
@@ -85,8 +85,13 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [serviceTarget, setServiceTarget] = useState<ServiceTarget | null>(null);
   const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
+  const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
 
   const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
+
+  const setActionLoading = (key: string, isLoading: boolean) => {
+    setLoadingActions((prev) => ({ ...prev, [key]: isLoading }));
+  };
 
   const load = useCallback(async () => {
     const params = new URLSearchParams({ active: "1" });
@@ -173,21 +178,33 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const selectedGroup = groupedViews.find((view) => view.group.id === selectedGroupId) ?? null;
 
   const updateOrder = async (id: string, body: unknown) => {
-    await fetch(`/api/orders/${id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-    await load();
+    const actionKey = `order-status-${id}`;
+    setActionLoading(actionKey, true);
+    try {
+      await fetch(`/api/orders/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      await load();
+    } finally {
+      setActionLoading(actionKey, false);
+    }
   };
 
   const mutateItem = async (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => {
-    await fetch(`/api/orders/${orderId}/items`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ itemId, action, flag })
-    });
-    await load();
+    const actionKey = `item-mutate-${itemId}-${action}`;
+    setActionLoading(actionKey, true);
+    try {
+      await fetch(`/api/orders/${orderId}/items`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemId, action, flag })
+      });
+      await load();
+    } finally {
+      setActionLoading(actionKey, false);
+    }
   };
 
   const payment = async (order: Order, type: PaymentType, amount?: number) => {
@@ -205,9 +222,26 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   };
 
   const groupStatus = async (view: GroupedOrderView, status: OrderStatus) => {
-    await Promise.all(view.memberOrderIds.map((id) => updateOrder(id, { status })));
-    if (status === "completed" || status === "cancelled") setSelectedGroupId(null);
-    await load();
+    const actionKey = `group-status-${view.group.id}`;
+    setActionLoading(actionKey, true);
+    try {
+      await Promise.all(view.memberOrderIds.map((id) =>
+        fetch(`/api/orders/${id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status })
+        })
+      ));
+      if (status === "completed") {
+        await fetch(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`, { method: "DELETE" });
+        setSelectedGroupId(null);
+      } else if (status === "cancelled") {
+        setSelectedGroupId(null);
+      }
+      await load();
+    } finally {
+      setActionLoading(actionKey, false);
+    }
   };
 
   const groupPayment = async (view: GroupedOrderView, type: PaymentType) => {
@@ -233,56 +267,83 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     const paymentTotal = Number(amounts.reduce((sum, amount) => sum + amount, 0).toFixed(2));
     if (!amounts.length || paymentTotal <= 0 || paymentTotal > paymentRequest.max + 0.001) return;
 
-    if (paymentRequest.mode === "order" && paymentRequest.orderId) {
-      for (const amount of amounts) {
-        await fetch(`/api/orders/${paymentRequest.orderId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
-        });
-      }
-      setPaymentRequest(null);
-      await load();
-      return;
-    }
-
-    const orderRemaining = new Map<string, number>();
-    for (const orderId of paymentRequest.memberOrderIds ?? []) {
-      const order = orders.find((row) => row.id === orderId);
-      if (!order) continue;
-      const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
-      orderRemaining.set(orderId, Math.max(0, Number((order.total - paid).toFixed(2))));
-    }
-
-    for (const requestedAmount of amounts) {
-      let remainingPayment = requestedAmount;
-      for (const orderId of paymentRequest.memberOrderIds ?? []) {
-        if (remainingPayment <= 0) break;
-        const remaining = orderRemaining.get(orderId) ?? 0;
-        const amount = Math.min(remaining, remainingPayment);
-        if (amount > 0) {
-          await fetch(`/api/orders/${orderId}`, {
+    setActionLoading("submit-payment", true);
+    try {
+      if (paymentRequest.mode === "order" && paymentRequest.orderId) {
+        for (const amount of amounts) {
+          await fetch(`/api/orders/${paymentRequest.orderId}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
           });
-          orderRemaining.set(orderId, Number((remaining - amount).toFixed(2)));
-          remainingPayment = Number((remainingPayment - amount).toFixed(2));
+        }
+        setPaymentRequest(null);
+        await load();
+        return;
+      }
+
+      const orderRemaining = new Map<string, number>();
+      for (const orderId of paymentRequest.memberOrderIds ?? []) {
+        const order = orders.find((row) => row.id === orderId);
+        if (!order) continue;
+        const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
+        orderRemaining.set(orderId, Math.max(0, Number((order.total - paid).toFixed(2))));
+      }
+
+      for (const requestedAmount of amounts) {
+        let remainingPayment = requestedAmount;
+        for (const orderId of paymentRequest.memberOrderIds ?? []) {
+          if (remainingPayment <= 0) break;
+          const remaining = orderRemaining.get(orderId) ?? 0;
+          const amount = Math.min(remaining, remainingPayment);
+          if (amount > 0) {
+            await fetch(`/api/orders/${orderId}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
+            });
+            orderRemaining.set(orderId, Number((remaining - amount).toFixed(2)));
+            remainingPayment = Number((remainingPayment - amount).toFixed(2));
+          }
         }
       }
+      setPaymentRequest(null);
+      await load();
+    } finally {
+      setActionLoading("submit-payment", false);
     }
-    setPaymentRequest(null);
-    await load();
   };
 
   const undoPayment = async (orderId: string) => {
-    await updateOrder(orderId, { undoPayment: true });
+    const actionKey = `undo-payment-${orderId}`;
+    setActionLoading(actionKey, true);
+    try {
+      await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ undoPayment: true })
+      });
+      await load();
+    } finally {
+      setActionLoading(actionKey, false);
+    }
   };
 
   const undoGroupPayment = async (view: GroupedOrderView) => {
-    const target = [...view.memberOrderIds].reverse().map((id) => orders.find((order) => order.id === id)).find((order) => (order?.payments.length ?? 0) > 0);
-    if (!target) return;
-    await undoPayment(target.id);
+    const actionKey = `undo-group-payment-${view.group.id}`;
+    setActionLoading(actionKey, true);
+    try {
+      const target = [...view.memberOrderIds].reverse().map((id) => orders.find((order) => order.id === id)).find((order) => (order?.payments.length ?? 0) > 0);
+      if (!target) return;
+      await fetch(`/api/orders/${target.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ undoPayment: true })
+      });
+      await load();
+    } finally {
+      setActionLoading(actionKey, false);
+    }
   };
 
   const groupItem = async (_groupOrderId: string, encodedItemId: string, action: string, flag?: ItemFlag | null) => {
@@ -297,20 +358,31 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
 
   const saveMerge = async () => {
     if (mergeTables.length < 2) return;
-    await fetch("/api/table-groups", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ member_tables: mergeTables })
-    });
-    setMergeMode(false);
-    setMergeTables([]);
-    await load();
+    setActionLoading("merge-tables", true);
+    try {
+      await fetch("/api/table-groups", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ member_tables: mergeTables })
+      });
+      setMergeMode(false);
+      setMergeTables([]);
+      await load();
+    } finally {
+      setActionLoading("merge-tables", false);
+    }
   };
 
   const splitGroup = async (groupId: string) => {
-    await fetch(`/api/table-groups?id=${encodeURIComponent(groupId)}`, { method: "DELETE" });
-    setSelectedGroupId(null);
-    await load();
+    const actionKey = `split-group-${groupId}`;
+    setActionLoading(actionKey, true);
+    try {
+      await fetch(`/api/table-groups?id=${encodeURIComponent(groupId)}`, { method: "DELETE" });
+      setSelectedGroupId(null);
+      await load();
+    } finally {
+      setActionLoading(actionKey, false);
+    }
   };
 
   const openServiceForTable = (table: string, title = `Masa ${table}`) => {
@@ -392,7 +464,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
                 <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" />
               </>
             ) : null}
-            {role === "admin" && tab === "orders" ? (
+            {role === "admin" ? (
               <button onClick={enableNotifications} className={cn("flex h-10 items-center gap-2 rounded-full px-4 text-sm font-bold", notificationsEnabled ? "bg-[color:var(--success)]/15 text-[color:var(--success)]" : "bg-primary text-primary-foreground")}>
                 <Bell className="h-4 w-4" />
                 {notificationsEnabled ? "Canlı" : "Bildirim"}
@@ -407,10 +479,22 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           </div>
         </div>
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 sm:hidden">
-          <TabButton active={tab === "orders"} onClick={() => setTab("orders")} icon={<ChefHat className="h-4 w-4" />} label="Siparişler" />
+          {role !== "mutfak" && role !== "bar" ? <TabButton active={tab === "orders"} onClick={() => setTab("orders")} icon={<ChefHat className="h-4 w-4" />} label="Siparişler" /> : null}
           {role !== "mutfak" && role !== "bar" ? <TabButton active={tab === "adisyon"} onClick={() => setTab("adisyon")} icon={<BarChart3 className="h-4 w-4" />} label="Adisyon" /> : null}
           {role === "admin" ? <TabButton active={tab === "settings"} onClick={() => setTab("settings")} icon={<Settings className="h-4 w-4" />} label="Ayarlar" /> : null}
           {role === "admin" ? <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" /> : null}
+          {role === "admin" ? (
+            <button onClick={enableNotifications} className={cn("flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-bold", notificationsEnabled ? "bg-[color:var(--success)]/15 text-[color:var(--success)]" : "bg-primary text-primary-foreground")}>
+              <Bell className="h-4 w-4" />
+              {notificationsEnabled ? "Canlı" : "Bildirimler"}
+            </button>
+          ) : null}
+          <a href="/" className="flex h-10 shrink-0 items-center rounded-full bg-secondary px-4 text-sm font-bold text-foreground">
+            Menü
+          </a>
+          <button onClick={logout} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary" aria-label="Çıkış">
+            <LogOut className="h-4 w-4" />
+          </button>
         </div>
       </header>
 
@@ -493,6 +577,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           onUndoPayment={() => undoPayment(selectedOrder.id)}
           onItem={mutateItem}
           onAddService={() => openServiceForTable(selectedOrder.table_no)}
+          loadingActions={loadingActions}
         />
       ) : null}
 
@@ -507,6 +592,8 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           onUndoPayment={() => undoGroupPayment(selectedGroup)}
           onItem={groupItem}
           onAddService={() => openServiceForGroup(selectedGroup)}
+          groupId={selectedGroup.group.id}
+          loadingActions={loadingActions}
         />
       ) : null}
 
@@ -516,6 +603,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           onChange={(patch) => setPaymentRequest((current) => (current ? { ...current, ...patch } : current))}
           onClose={() => setPaymentRequest(null)}
           onSubmit={submitPayment}
+          loading={loadingActions["submit-payment"]}
         />
       ) : null}
 
@@ -598,12 +686,14 @@ function PaymentModal({
   request,
   onChange,
   onClose,
-  onSubmit
+  onSubmit,
+  loading
 }: {
   request: PaymentRequest;
   onChange: (patch: Partial<PaymentRequest>) => void;
   onClose: () => void;
   onSubmit: () => void;
+  loading?: boolean;
 }) {
   const splitAmounts = request.splitAmounts;
   const amounts = (splitAmounts.length ? splitAmounts : [request.amount]).map((value) => Number(value));
@@ -643,6 +733,7 @@ function PaymentModal({
                 <label key={index} className="grid grid-cols-[88px_1fr] items-center gap-2 rounded-2xl border border-border bg-background p-2">
                   <span className="pl-2 text-sm font-bold text-muted-foreground">{index + 1}. kişi</span>
                   <input
+                     disabled={loading}
                     value={value}
                     onChange={(event) => updateSplitAmount(index, event.target.value)}
                     inputMode="decimal"
@@ -656,6 +747,7 @@ function PaymentModal({
           <label className="mt-5 grid gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ödeme tutarı</span>
             <input
+              disabled={loading}
               value={request.amount}
               onChange={(event) => onChange({ amount: event.target.value.replace(",", "."), splitAmounts: [] })}
               inputMode="decimal"
@@ -678,7 +770,7 @@ function PaymentModal({
         <section className="mt-4 rounded-2xl border border-border bg-background p-3">
           <div className="mb-3 flex items-center justify-between gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hesabı Böl</span>
-            <button onClick={() => setAmount(request.max)} className="rounded-full bg-secondary px-3 py-1 text-xs font-bold">
+            <button onClick={() => setAmount(request.max)} disabled={loading} className="rounded-full bg-secondary px-3 py-1 text-xs font-bold disabled:opacity-40">
               Tamamı
             </button>
           </div>
@@ -687,7 +779,8 @@ function PaymentModal({
               <button
                 key={count}
                 onClick={() => splitEvenly(count)}
-                className="h-10 rounded-xl bg-secondary text-sm font-bold text-foreground"
+                disabled={loading}
+                className="h-10 rounded-xl bg-secondary text-sm font-bold text-foreground disabled:opacity-40"
               >
                 {count} kişi
               </button>
@@ -698,7 +791,8 @@ function PaymentModal({
               <button
                 key={percent}
                 onClick={() => setAmount((request.max * percent) / 100)}
-                className="h-10 rounded-xl bg-secondary text-sm font-bold text-foreground"
+                disabled={loading}
+                className="h-10 rounded-xl bg-secondary text-sm font-bold text-foreground disabled:opacity-40"
               >
                 %{percent}
               </button>
@@ -707,10 +801,11 @@ function PaymentModal({
         </section>
 
         <div className="mt-5 grid grid-cols-2 gap-2">
-          <button onClick={onClose} className="h-12 rounded-xl bg-secondary text-sm font-bold text-foreground">
+          <button onClick={onClose} disabled={loading} className="h-12 rounded-xl bg-secondary text-sm font-bold text-foreground disabled:opacity-40">
             Geri Dön
           </button>
-          <button onClick={onSubmit} disabled={invalid} className="h-12 rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-40">
+          <button onClick={onSubmit} disabled={invalid || loading} className="h-12 rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-40 flex items-center justify-center gap-2">
+            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Ödemeyi Kaydet
           </button>
         </div>
@@ -803,7 +898,7 @@ function AddServiceModal({
                           <span className="self-center text-right">
                             <span className="block whitespace-nowrap text-sm font-extrabold text-primary">{currency(product.price)}</span>
                             <span className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary">
-                              <Plus className="h-4 w-4" />
+                              {addingId === product.id ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Plus className="h-4 w-4" />}
                             </span>
                           </span>
                         </button>
@@ -829,7 +924,9 @@ function OrderSheet({
   onPayment,
   onUndoPayment,
   onItem,
-  onAddService
+  onAddService,
+  groupId,
+  loadingActions = {}
 }: {
   order: Order;
   groupMembers?: string[];
@@ -840,10 +937,23 @@ function OrderSheet({
   onUndoPayment?: () => void;
   onItem: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
   onAddService?: () => void;
+  groupId?: string;
+  loadingActions?: Record<string, boolean>;
 }) {
   const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
   const remaining = Math.max(0, Number((order.total - paid).toFixed(2)));
   const pending = order.pending_additional_items ?? [];
+
+  const isStatusLoading = groupId 
+    ? (loadingActions[`group-status-${groupId}`] ?? false)
+    : (loadingActions[`order-status-${order.id}`] ?? false);
+
+  const isUndoLoading = groupId
+    ? (loadingActions[`undo-group-payment-${groupId}`] ?? false)
+    : (loadingActions[`undo-payment-${order.id}`] ?? false);
+
+  const isSplitLoading = groupId && (loadingActions[`split-group-${groupId}`] ?? false);
+
   return (
     <div className="fixed inset-0 z-50 flex items-end bg-black/45 sm:items-center sm:justify-center">
       <button className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Kapat" />
@@ -859,8 +969,8 @@ function OrderSheet({
           </div>
           {groupMembers?.length ? <p className="hidden rounded-full bg-primary/10 px-2 py-1 text-[10px] font-bold text-primary sm:inline-flex"><Link2 className="mr-1 h-3 w-3" /> {groupMembers.join(" + ")}</p> : null}
           {onSplit ? (
-            <button onClick={onSplit} className="hidden h-10 items-center gap-2 rounded-full bg-secondary px-3 text-xs font-bold sm:flex">
-              <Unlink className="h-4 w-4" />
+            <button onClick={onSplit} disabled={isSplitLoading || false} className="hidden h-10 items-center gap-2 rounded-full bg-secondary px-3 text-xs font-bold sm:flex disabled:opacity-40">
+              {isSplitLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unlink className="h-4 w-4" />}
               Ayır
             </button>
           ) : null}
@@ -874,7 +984,8 @@ function OrderSheet({
             <section className="rounded-2xl border border-[color:var(--success)]/30 bg-[color:var(--success)]/10 p-4">
               <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-[color:var(--success)]">Onay Bekleyen Ek Sipariş</h3>
               <ItemList items={pending} readonly />
-              <button onClick={() => onStatus("approved")} className="mt-3 h-11 w-full rounded-xl bg-[color:var(--success)] text-sm font-bold text-[color:var(--success-foreground)]">
+              <button onClick={() => onStatus("approved")} disabled={isStatusLoading} className="mt-3 h-11 w-full rounded-xl bg-[color:var(--success)] text-sm font-bold text-[color:var(--success-foreground)] flex items-center justify-center gap-2">
+                {isStatusLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Ek Siparişi Onayla
               </button>
             </section>
@@ -882,7 +993,7 @@ function OrderSheet({
 
           <section>
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-muted-foreground">Ürünler</h3>
-            <ItemList items={order.items} orderId={order.id} onItem={onItem} />
+            <ItemList items={order.items} orderId={order.id} onItem={onItem} loadingActions={loadingActions} />
           </section>
 
           <section className="grid gap-2 rounded-2xl bg-secondary/50 p-4 text-sm">
@@ -901,13 +1012,13 @@ function OrderSheet({
           </section>
 
           <div className="grid grid-cols-2 gap-2">
-            {order.status === "new" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Onayla" onClick={() => onStatus("approved")} className="bg-primary text-primary-foreground" /> : null}
-            {order.status === "approved" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Servis Edildi" onClick={() => onStatus("served")} className="bg-amber-500 text-white" /> : null}
+            {order.status === "new" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Onayla" onClick={() => onStatus("approved")} className="bg-primary text-primary-foreground" loading={isStatusLoading} /> : null}
+            {order.status === "approved" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Servis Edildi" onClick={() => onStatus("served")} className="bg-amber-500 text-white" loading={isStatusLoading} /> : null}
             {onAddService ? <ActionButton icon={<Plus className="h-4 w-4" />} label="Servis Ekle" onClick={onAddService} className="bg-secondary text-foreground" /> : null}
             <ActionButton icon={<Wallet className="h-4 w-4" />} label="Nakit" onClick={() => onPayment("cash")} className="bg-[color:var(--success)] text-[color:var(--success-foreground)]" disabled={remaining <= 0} />
             <ActionButton icon={<CreditCard className="h-4 w-4" />} label="Kart" onClick={() => onPayment("card")} className="bg-primary text-primary-foreground" disabled={remaining <= 0} />
-            {order.payments.length > 0 && onUndoPayment ? <ActionButton icon={<Minus className="h-4 w-4" />} label="Son Ödemeyi Geri Al" onClick={onUndoPayment} className="bg-amber-500/15 text-amber-700" /> : null}
-            <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => onStatus("completed")} className="bg-secondary text-foreground" />
+            {order.payments.length > 0 && onUndoPayment ? <ActionButton icon={<Minus className="h-4 w-4" />} label="Son Ödemeyi Geri Al" onClick={onUndoPayment} className="bg-amber-500/15 text-amber-700" loading={isUndoLoading} /> : null}
+            <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => onStatus("completed")} className="bg-secondary text-foreground" loading={isStatusLoading} />
             <ActionButton icon={<X className="h-4 w-4" />} label="Geri Dön" onClick={onClose} className="bg-secondary text-foreground" />
           </div>
         </div>
@@ -920,12 +1031,14 @@ function ItemList({
   items,
   orderId,
   readonly,
-  onItem
+  onItem,
+  loadingActions
 }: {
   items: OrderItem[];
   orderId?: string;
   readonly?: boolean;
   onItem?: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
+  loadingActions?: Record<string, boolean>;
 }) {
   return (
     <ul className="divide-y divide-border rounded-2xl border border-border bg-background">
@@ -942,12 +1055,12 @@ function ItemList({
           </div>
           {!readonly && orderId && onItem ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <SmallButton onClick={() => onItem(orderId, item.id, "dec")} icon={<Minus className="h-3.5 w-3.5" />} label="Azalt" />
-              <SmallButton onClick={() => onItem(orderId, item.id, "inc")} icon={<Plus className="h-3.5 w-3.5" />} label="Artır" />
-              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "ikram" ? null : "ikram")} label="İkram" />
-              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "iptal" ? null : "iptal")} label="İptal" />
-              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "zayi" ? null : "zayi")} label="Zayi" />
-              <SmallButton onClick={() => onItem(orderId, item.id, "delete")} icon={<Trash2 className="h-3.5 w-3.5" />} label="Sil" danger />
+              <SmallButton onClick={() => onItem(orderId, item.id, "dec")} icon={<Minus className="h-3.5 w-3.5" />} label="Azalt" loading={loadingActions?.[`item-mutate-${item.id}-dec`]} />
+              <SmallButton onClick={() => onItem(orderId, item.id, "inc")} icon={<Plus className="h-3.5 w-3.5" />} label="Artır" loading={loadingActions?.[`item-mutate-${item.id}-inc`]} />
+              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "ikram" ? null : "ikram")} label="İkram" loading={loadingActions?.[`item-mutate-${item.id}-flag`]} />
+              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "iptal" ? null : "iptal")} label="İptal" loading={loadingActions?.[`item-mutate-${item.id}-flag`]} />
+              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "zayi" ? null : "zayi")} label="Zayi" loading={loadingActions?.[`item-mutate-${item.id}-flag`]} />
+              <SmallButton onClick={() => onItem(orderId, item.id, "delete")} icon={<Trash2 className="h-3.5 w-3.5" />} label="Sil" danger loading={loadingActions?.[`item-mutate-${item.id}-delete`]} />
             </div>
           ) : null}
         </li>
@@ -956,19 +1069,19 @@ function ItemList({
   );
 }
 
-function ActionButton({ icon, label, onClick, className, disabled }: { icon: React.ReactNode; label: string; onClick: () => void; className: string; disabled?: boolean }) {
+function ActionButton({ icon, label, onClick, className, disabled, loading }: { icon: React.ReactNode; label: string; onClick: () => void; className: string; disabled?: boolean; loading?: boolean }) {
   return (
-    <button onClick={onClick} disabled={disabled} className={cn("flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition active:scale-[0.98] disabled:opacity-40", className)}>
-      {icon}
+    <button onClick={onClick} disabled={disabled || loading} className={cn("flex min-h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition active:scale-[0.98] disabled:opacity-40", className)}>
+      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
       {label}
     </button>
   );
 }
 
-function SmallButton({ icon, label, onClick, danger }: { icon?: React.ReactNode; label: string; onClick: () => void; danger?: boolean }) {
+function SmallButton({ icon, label, onClick, danger, loading }: { icon?: React.ReactNode; label: string; onClick: () => void; danger?: boolean; loading?: boolean }) {
   return (
-    <button onClick={onClick} className={cn("inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold", danger ? "bg-destructive/10 text-destructive" : "bg-secondary text-foreground")}>
-      {icon}
+    <button onClick={onClick} disabled={loading} className={cn("inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-[11px] font-bold disabled:opacity-45", danger ? "bg-destructive/10 text-destructive" : "bg-secondary text-foreground")}>
+      {loading ? <Loader2 className="h-3 w-3 animate-spin" /> : icon}
       {label}
     </button>
   );
@@ -1021,6 +1134,8 @@ function RegisterView({ role }: { role: StaffRole }) {
   const [loading, setLoading] = useState(true);
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportType, setExportType] = useState<"csv" | "json" | null>(null);
   const range = useMemo(() => todayRangeIstanbul(dayOffset), [dayOffset]);
 
   const load = useCallback(async () => {
@@ -1060,6 +1175,165 @@ function RegisterView({ role }: { role: StaffRole }) {
     await load();
   };
 
+  const exportCSV = () => {
+    setExportLoading(true);
+    setExportType("csv");
+    try {
+      const statusLabels: Record<string, string> = {
+        new: "Yeni",
+        approved: "Hazırlanıyor",
+        served: "Servis Edildi",
+        paid: "Ödeme Alındı",
+        completed: "Tamamlandı",
+        cancelled: "İptal Edildi"
+      };
+
+      const escapeCSV = (value: string | number) => {
+        const str = String(value);
+        if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+          return `"${str.replace(/"/g, '""')}"`;
+        }
+        return str;
+      };
+
+      const headers = [
+        "Sipariş ID",
+        "Masa",
+        "Tarih",
+        "Saat",
+        "Durum",
+        "Ürün",
+        "Miktar",
+        "Birim Fiyat",
+        "Satır Toplam",
+        "Bayrak",
+        "Sipariş Toplam",
+        "Ödeme Yöntemi",
+        "Ödenen"
+      ];
+
+      const rows: string[][] = [];
+      for (const order of orders) {
+        const date = new Date(order.created_at);
+        const dateStr = date.toLocaleDateString("tr-TR");
+        const timeStr = date.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        const totalPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
+        const paymentMethods = [...new Set(order.payments.map((p) => (p.type === "cash" ? "Nakit" : "Kart")))].join("+");
+
+        if (order.items.length === 0) {
+          rows.push([
+            order.id,
+            order.table_no,
+            dateStr,
+            timeStr,
+            statusLabels[order.status] ?? order.status,
+            "-",
+            "0",
+            "0",
+            "0",
+            "-",
+            String(order.total),
+            paymentMethods || "-",
+            String(totalPaid)
+          ]);
+        } else {
+          for (let i = 0; i < order.items.length; i++) {
+            const item = order.items[i];
+            rows.push([
+              i === 0 ? order.id : "",
+              i === 0 ? order.table_no : "",
+              i === 0 ? dateStr : "",
+              i === 0 ? timeStr : "",
+              i === 0 ? (statusLabels[order.status] ?? order.status) : "",
+              baseName(item.name),
+              String(item.qty),
+              String(item.price),
+              String(item.price * item.qty),
+              item.flag ?? "-",
+              i === 0 ? String(order.total) : "",
+              i === 0 ? (paymentMethods || "-") : "",
+              i === 0 ? String(totalPaid) : ""
+            ]);
+          }
+        }
+      }
+
+      const csvContent = [
+        `# Adisyon Raporu - ${range.label}`,
+        `# Oluşturulma: ${new Date().toLocaleString("tr-TR")}`,
+        `# Toplam Sipariş: ${orders.length} | Günlük Ciro: ${currency(revenue)} | Nakit: ${currency(cash)} | Kart: ${currency(card)}`,
+        "",
+        headers.map(escapeCSV).join(","),
+        ...rows.map((row) => row.map(escapeCSV).join(","))
+      ].join("\n");
+
+      const bom = "\uFEFF"; // UTF-8 BOM for Excel compatibility
+      const blob = new Blob([bom + csvContent], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `adisyon-${range.date}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportLoading(false);
+      setExportType(null);
+    }
+  };
+
+  const exportJSON = () => {
+    setExportLoading(true);
+    setExportType("json");
+    try {
+      const report = {
+        meta: {
+          date: range.date,
+          label: range.label,
+          generatedAt: new Date().toISOString(),
+          closedAt: closure?.closed_at ?? null
+        },
+        summary: {
+          totalOrders: orders.length,
+          completedOrders: closedOrders.length,
+          cancelledOrders: cancelled,
+          totalRevenue: revenue,
+          cashRevenue: cash,
+          cardRevenue: card,
+          averageOrderValue: closedOrders.length ? Number((revenue / closedOrders.length).toFixed(2)) : 0
+        },
+        orders: orders.map((order) => ({
+          id: order.id,
+          table: order.table_no,
+          status: order.status,
+          total: order.total,
+          createdAt: order.created_at,
+          updatedAt: order.updated_at,
+          payments: order.payments,
+          items: order.items.map((item) => ({
+            name: baseName(item.name),
+            fullName: item.name,
+            qty: item.qty,
+            price: item.price,
+            subtotal: item.price * item.qty,
+            flag: item.flag ?? null,
+            category: item.category
+          }))
+        }))
+      };
+
+      const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `adisyon-${range.date}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportLoading(false);
+      setExportType(null);
+    }
+  };
+
   return (
     <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1072,11 +1346,33 @@ function RegisterView({ role }: { role: StaffRole }) {
           </div>
           <button onClick={() => setDayOffset((value) => Math.min(0, value + 1))} disabled={dayOffset === 0} className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary disabled:opacity-40">›</button>
         </div>
-        {role === "admin" || role === "kasiyer" ? (
-          <button onClick={() => (closure ? setReopenConfirmOpen(true) : setCloseConfirmOpen(true))} className={cn("rounded-full px-5 py-2.5 text-sm font-bold", closure ? "bg-secondary text-foreground" : "bg-destructive text-destructive-foreground")}>
-            {closure ? "Kasayı Geri Aç" : "Kasayı Kapat"}
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          {orders.length > 0 ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={exportCSV}
+                disabled={exportLoading}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3.5 text-xs font-bold text-foreground transition hover:bg-secondary/80 disabled:opacity-40"
+              >
+                {exportLoading && exportType === "csv" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                CSV
+              </button>
+              <button
+                onClick={exportJSON}
+                disabled={exportLoading}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-secondary px-3.5 text-xs font-bold text-foreground transition hover:bg-secondary/80 disabled:opacity-40"
+              >
+                {exportLoading && exportType === "json" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+                JSON
+              </button>
+            </div>
+          ) : null}
+          {role === "admin" || role === "kasiyer" ? (
+            <button onClick={() => (closure ? setReopenConfirmOpen(true) : setCloseConfirmOpen(true))} className={cn("rounded-full px-5 py-2.5 text-sm font-bold", closure ? "bg-secondary text-foreground" : "bg-destructive text-destructive-foreground")}>
+              {closure ? "Kasayı Geri Aç" : "Kasayı Kapat"}
+            </button>
+          ) : null}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -1159,11 +1455,17 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
   const [newStaff, setNewStaff] = useState({ name: "", password: "", role: "garson" as StaffRole });
   const [productForm, setProductForm] = useState<ProductForm>(() => emptyProductForm());
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [deleteProductTarget, setDeleteProductTarget] = useState<Product | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [expandedProductCategories, setExpandedProductCategories] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(categories.map((category) => [category.id, category.id !== "İçecekler"]))
   );
+  const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
+
+  const setActionLoading = (key: string, isLoading: boolean) => {
+    setLoadingActions((prev) => ({ ...prev, [key]: isLoading }));
+  };
 
   const load = useCallback(async () => {
     const [staffResponse, productsResponse, availabilityResponse] = await Promise.all([fetch("/api/staff"), fetch("/api/products"), fetch("/api/product-availability")]);
@@ -1178,28 +1480,43 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
   }, [load]);
 
   const saveTables = async () => {
-    const response = await fetch("/api/settings", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ total_tables: totalTables })
-    });
-    onSettings(((await response.json()) as { settings: { total_tables: number } }).settings);
+    setActionLoading("save-tables", true);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ total_tables: totalTables })
+      });
+      onSettings(((await response.json()) as { settings: { total_tables: number } }).settings);
+    } finally {
+      setActionLoading("save-tables", false);
+    }
   };
 
   const add = async () => {
     if (!newStaff.name.trim() || !newStaff.password) return;
-    await fetch("/api/staff", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(newStaff)
-    });
-    setNewStaff({ name: "", password: "", role: "garson" });
-    await load();
+    setActionLoading("add-staff", true);
+    try {
+      await fetch("/api/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newStaff)
+      });
+      setNewStaff({ name: "", password: "", role: "garson" });
+      await load();
+    } finally {
+      setActionLoading("add-staff", false);
+    }
   };
 
   const remove = async (id: string) => {
-    await fetch(`/api/staff?id=${encodeURIComponent(id)}`, { method: "DELETE" });
-    await load();
+    setActionLoading(`remove-staff-${id}`, true);
+    try {
+      await fetch(`/api/staff?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      await load();
+    } finally {
+      setActionLoading(`remove-staff-${id}`, false);
+    }
   };
 
   const resetProductForm = () => {
@@ -1223,7 +1540,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
 
   const saveProduct = async () => {
     const payload = {
-      id: productForm.id.trim(),
+      id: productForm.id.trim() || undefined,
       name: productForm.name.trim(),
       category: productForm.category,
       subcategory: productForm.subcategory.trim(),
@@ -1232,22 +1549,32 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       image: productForm.image.trim(),
       station: productForm.station || null
     };
-    const response = await fetch("/api/products", {
-      method: editingProductId ? "PATCH" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    if (!response.ok) return;
-    resetProductForm();
-    await load();
+    setActionLoading("save-product", true);
+    try {
+      const response = await fetch("/api/products", {
+        method: editingProductId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!response.ok) return;
+      resetProductForm();
+      await load();
+    } finally {
+      setActionLoading("save-product", false);
+    }
   };
 
   const deleteMenuProduct = async () => {
     if (!deleteProductTarget) return;
-    await fetch(`/api/products?id=${encodeURIComponent(deleteProductTarget.id)}`, { method: "DELETE" });
-    setDeleteProductTarget(null);
-    if (editingProductId === deleteProductTarget.id) resetProductForm();
-    await load();
+    setActionLoading("delete-product", true);
+    try {
+      await fetch(`/api/products?id=${encodeURIComponent(deleteProductTarget.id)}`, { method: "DELETE" });
+      setDeleteProductTarget(null);
+      if (editingProductId === deleteProductTarget.id) resetProductForm();
+      await load();
+    } finally {
+      setActionLoading("delete-product", false);
+    }
   };
 
   const uploadProductImage = async (file: File | null) => {
@@ -1266,36 +1593,51 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
   };
 
   const station = async (id: string, value: Product["station"]) => {
-    await fetch("/api/products", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id, station: value })
-    });
-    await load();
+    setActionLoading(`product-station-${id}-${value}`, true);
+    try {
+      await fetch("/api/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, station: value })
+      });
+      await load();
+    } finally {
+      setActionLoading(`product-station-${id}-${value}`, false);
+    }
   };
 
   const setStock = async (product: Product, stock_state: StockState | null) => {
-    await fetch("/api/product-availability", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ product_key: productKey(product.name), stock_state })
-    });
-    await load();
-  };
-
-  const setDisabled = async (product: Product, mode: "today" | "forever" | null) => {
-    const disabledUntil = mode === "today" ? endOfTodayIstanbul() : null;
-    const product_key = productKey(product.name);
-    if (mode === null) {
-      await fetch(`/api/product-availability?product_key=${encodeURIComponent(product_key)}`, { method: "DELETE" });
-    } else {
+    setActionLoading(`product-stock-${product.id}-${stock_state ?? "null"}`, true);
+    try {
       await fetch("/api/product-availability", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product_key, disabled: true, disabled_mode: mode, disabled_until: disabledUntil })
+        body: JSON.stringify({ product_key: productKey(product.name), stock_state })
       });
+      await load();
+    } finally {
+      setActionLoading(`product-stock-${product.id}-${stock_state ?? "null"}`, false);
     }
-    await load();
+  };
+
+  const setDisabled = async (product: Product, mode: "today" | "forever" | null) => {
+    setActionLoading(`product-disabled-${product.id}-${mode ?? "null"}`, true);
+    try {
+      const disabledUntil = mode === "today" ? endOfTodayIstanbul() : null;
+      const product_key = productKey(product.name);
+      if (mode === null) {
+        await fetch(`/api/product-availability?product_key=${encodeURIComponent(product_key)}`, { method: "DELETE" });
+      } else {
+        await fetch("/api/product-availability", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ product_key, disabled: true, disabled_mode: mode, disabled_until: disabledUntil })
+        });
+      }
+      await load();
+    } finally {
+      setActionLoading(`product-disabled-${product.id}-${mode ?? "null"}`, false);
+    }
   };
 
   return (
@@ -1305,9 +1647,12 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="grid gap-1">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Masa Sayısı</span>
-            <input value={totalTables} onChange={(event) => setTotalTables(Number(event.target.value))} type="number" min={1} max={200} className="h-11 w-32 rounded-xl border border-border bg-background px-3 font-bold" />
+            <input disabled={loadingActions["save-tables"]} value={totalTables} onChange={(event) => setTotalTables(Number(event.target.value))} type="number" min={1} max={200} className="h-11 w-32 rounded-xl border border-border bg-background px-3 font-bold" />
           </label>
-          <button onClick={saveTables} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground">Kaydet</button>
+          <button onClick={saveTables} disabled={loadingActions["save-tables"]} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2">
+            {loadingActions["save-tables"] ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Kaydet
+          </button>
         </div>
       </section>
 
@@ -1317,12 +1662,15 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
           <h2 className="text-xl font-bold">Personel</h2>
         </div>
         <div className="grid gap-2 sm:grid-cols-[1fr_1fr_160px_auto]">
-          <input value={newStaff.name} onChange={(event) => setNewStaff((value) => ({ ...value, name: event.target.value }))} placeholder="Ad" className="h-11 rounded-xl border border-border bg-background px-3" />
-          <input value={newStaff.password} onChange={(event) => setNewStaff((value) => ({ ...value, password: event.target.value }))} placeholder="Şifre" type="password" className="h-11 rounded-xl border border-border bg-background px-3" />
-          <select value={newStaff.role} onChange={(event) => setNewStaff((value) => ({ ...value, role: event.target.value as StaffRole }))} className="h-11 rounded-xl border border-border bg-background px-3">
+          <input disabled={loadingActions["add-staff"]} value={newStaff.name} onChange={(event) => setNewStaff((value) => ({ ...value, name: event.target.value }))} placeholder="Ad" className="h-11 rounded-xl border border-border bg-background px-3" />
+          <input disabled={loadingActions["add-staff"]} value={newStaff.password} onChange={(event) => setNewStaff((value) => ({ ...value, password: event.target.value }))} placeholder="Şifre" type="password" className="h-11 rounded-xl border border-border bg-background px-3" />
+          <select disabled={loadingActions["add-staff"]} value={newStaff.role} onChange={(event) => setNewStaff((value) => ({ ...value, role: event.target.value as StaffRole }))} className="h-11 rounded-xl border border-border bg-background px-3">
             {Object.entries(roleLabels).filter(([role]) => role !== "admin").map(([role, label]) => <option key={role} value={role}>{label}</option>)}
           </select>
-          <button onClick={add} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground">Ekle</button>
+          <button onClick={add} disabled={loadingActions["add-staff"]} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2">
+            {loadingActions["add-staff"] ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Ekle
+          </button>
         </div>
         <ul className="mt-4 divide-y divide-border rounded-2xl border border-border">
           {staff.map((member) => (
@@ -1331,7 +1679,11 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
                 <p className="font-bold">{member.name}</p>
                 <p className="text-xs uppercase tracking-wider text-muted-foreground">{roleLabels[member.role]}</p>
               </div>
-              {member.role !== "admin" ? <button onClick={() => remove(member.id)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10"><Trash2 className="h-4 w-4" /></button> : null}
+              {member.role !== "admin" ? (
+                <button onClick={() => remove(member.id)} disabled={loadingActions[`remove-staff-${member.id}`]} className="rounded-lg p-2 text-destructive hover:bg-destructive/10 disabled:opacity-40 flex items-center justify-center">
+                  {loadingActions[`remove-staff-${member.id}`] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -1343,69 +1695,86 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
             <h2 className="text-xl font-bold">Menü Ürünleri</h2>
             <p className="mt-1 text-sm text-muted-foreground">Ürün ekleyin, düzenleyin veya menüden kaldırın.</p>
           </div>
-          {editingProductId ? (
-            <button onClick={resetProductForm} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold">
-              Yeni Ürün
-            </button>
-          ) : null}
+          <button onClick={() => { resetProductForm(); setIsProductModalOpen(true); }} className="rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">
+            Yeni Ürün Ekle
+          </button>
         </div>
 
-        <div className="rounded-2xl border border-border bg-background p-4">
-          <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_260px]">
-            <div className="grid content-start gap-4">
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ürün Adı</span>
-                  <input value={productForm.name} onChange={(event) => setProductForm((value) => ({ ...value, name: event.target.value }))} className="h-11 rounded-xl border border-border bg-card px-3" />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Kategori</span>
-                  <select value={productForm.category} onChange={(event) => setProductForm((value) => ({ ...value, category: event.target.value }))} className="h-11 rounded-xl border border-border bg-card px-3">
-                    {categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
-                  </select>
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Fiyat</span>
-                  <input value={productForm.price} onChange={(event) => setProductForm((value) => ({ ...value, price: event.target.value.replace(",", ".") }))} inputMode="decimal" className="h-11 rounded-xl border border-border bg-card px-3" />
-                </label>
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Fiş Ekranı</span>
-                  <select value={productForm.station} onChange={(event) => setProductForm((value) => ({ ...value, station: event.target.value as ProductForm["station"] }))} className="h-11 rounded-xl border border-border bg-card px-3">
-                    <option value="">Yok</option>
-                    <option value="kitchen">Mutfak</option>
-                    <option value="bar">Bar</option>
-                  </select>
-                </label>
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <label className="flex flex-col gap-1">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Alt Kategori</span>
-                  <input value={productForm.subcategory} onChange={(event) => setProductForm((value) => ({ ...value, subcategory: event.target.value }))} className="h-11 rounded-xl border border-border bg-card px-3" />
-                </label>
-                <label className="flex flex-col gap-1 md:row-span-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Açıklama</span>
-                  <textarea value={productForm.description} onChange={(event) => setProductForm((value) => ({ ...value, description: event.target.value }))} rows={5} className="min-h-28 rounded-xl border border-border bg-card px-3 py-2" />
-                </label>
-              </div>
-            </div>
-
-            <div className="grid content-start gap-3 md:grid-cols-[220px_1fr] 2xl:grid-cols-1">
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-secondary">
-                {productForm.image ? <Image src={productForm.image} alt="" fill className="object-cover" /> : null}
-              </div>
-              <div className="grid content-start gap-3">
-                <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-secondary px-4 text-sm font-bold text-foreground">
-                  <Upload className="h-4 w-4" />
-                  {uploadingImage ? "Yükleniyor..." : "Görsel Yükle"}
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={(event) => uploadProductImage(event.target.files?.[0] ?? null)} />
-                </label>
-                <button onClick={saveProduct} disabled={uploadingImage} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
-                  {editingProductId ? "Güncelle" : "Ekle"}
+        {isProductModalOpen ? (
+          <div className="fixed inset-0 z-[60] flex items-end bg-black/50 sm:items-center sm:justify-center">
+            <button className="absolute inset-0 cursor-default" onClick={() => setIsProductModalOpen(false)} aria-label="Kapat" />
+            <article className="relative max-h-[92vh] w-full overflow-hidden rounded-t-3xl bg-card shadow-2xl sm:max-w-3xl sm:rounded-3xl">
+              <header className="flex items-center gap-3 border-b border-border bg-card px-5 py-4">
+                <div className="min-w-0 flex-1">
+                  <h2 className="truncate font-display text-2xl font-bold text-primary">
+                    {editingProductId ? "Ürünü Düzenle" : "Yeni Ürün Ekle"}
+                  </h2>
+                </div>
+                <button onClick={() => setIsProductModalOpen(false)} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Kapat">
+                  <X className="h-5 w-5" />
                 </button>
+              </header>
+
+              <div className="max-h-[75vh] overflow-y-auto p-5">
+                <div className="grid gap-5 2xl:grid-cols-[minmax(0,1fr)_260px]">
+                  <div className="grid content-start gap-4">
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ürün Adı</span>
+                        <input disabled={loadingActions["save-product"]} value={productForm.name} onChange={(event) => setProductForm((value) => ({ ...value, name: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Kategori</span>
+                        <select disabled={loadingActions["save-product"]} value={productForm.category} onChange={(event) => setProductForm((value) => ({ ...value, category: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3">
+                          {categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+                        </select>
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Fiyat</span>
+                        <input disabled={loadingActions["save-product"]} value={productForm.price} onChange={(event) => setProductForm((value) => ({ ...value, price: event.target.value.replace(",", ".") }))} inputMode="decimal" className="h-11 rounded-xl border border-border bg-background px-3" />
+                      </label>
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Fiş Ekranı</span>
+                        <select disabled={loadingActions["save-product"]} value={productForm.station} onChange={(event) => setProductForm((value) => ({ ...value, station: event.target.value as ProductForm["station"] }))} className="h-11 rounded-xl border border-border bg-background px-3">
+                          <option value="">Yok</option>
+                          <option value="kitchen">Mutfak</option>
+                          <option value="bar">Bar</option>
+                        </select>
+                      </label>
+                    </div>
+                    <div className="grid gap-4 md:grid-cols-2">
+                      <label className="flex flex-col gap-1">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Alt Kategori</span>
+                        <input disabled={loadingActions["save-product"]} value={productForm.subcategory} onChange={(event) => setProductForm((value) => ({ ...value, subcategory: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+                      </label>
+                      <label className="flex flex-col gap-1 md:row-span-2">
+                        <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Açıklama</span>
+                        <textarea disabled={loadingActions["save-product"]} value={productForm.description} onChange={(event) => setProductForm((value) => ({ ...value, description: event.target.value }))} rows={5} className="min-h-28 rounded-xl border border-border bg-background px-3 py-2" />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div className="grid content-start gap-3 md:grid-cols-[220px_1fr] 2xl:grid-cols-1">
+                    <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-secondary">
+                      {productForm.image ? <Image src={productForm.image} alt="" fill className="object-cover" /> : null}
+                    </div>
+                    <div className="grid content-start gap-3">
+                      <label className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl bg-secondary px-4 text-sm font-bold text-foreground">
+                        <Upload className="h-4 w-4" />
+                        {uploadingImage ? "Yükleniyor..." : "Görsel Yükle"}
+                        <input type="file" accept="image/jpeg,image/png,image/webp,image/avif" className="sr-only" onChange={(event) => uploadProductImage(event.target.files?.[0] ?? null)} />
+                      </label>
+                      <button onClick={async () => { await saveProduct(); setIsProductModalOpen(false); }} disabled={uploadingImage || loadingActions["save-product"]} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50 flex items-center justify-center gap-2">
+                        {loadingActions["save-product"] ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                        {editingProductId ? "Güncelle" : "Ekle"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </div>
+            </article>
           </div>
-        </div>
+        ) : null}
 
         <div className="mt-4 space-y-3">
           {categories.map((category) => {
@@ -1439,7 +1808,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
                                 <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{product.description}</p>
                               </div>
                               <div className="flex items-center gap-2 sm:justify-end">
-                                <button onClick={() => editProduct(product)} className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold">Düzenle</button>
+                                <button onClick={() => { editProduct(product); setIsProductModalOpen(true); }} className="rounded-lg bg-secondary px-3 py-2 text-xs font-bold">Düzenle</button>
                                 <button onClick={() => setDeleteProductTarget(product)} className="rounded-lg bg-destructive/10 px-3 py-2 text-xs font-bold text-destructive">Sil</button>
                               </div>
                             </li>
@@ -1485,32 +1854,64 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
                           { value: null, label: "-" },
                           { value: "kitchen" as const, label: "Mutfak" },
                           { value: "bar" as const, label: "Bar" }
-                        ].map((item) => (
-                          <button
-                            key={item.label}
-                            onClick={() => station(product.id, item.value)}
-                            className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold", product.station === item.value ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
-                          >
-                            {item.label}
-                          </button>
-                        ))}
+                        ].map((item) => {
+                          const actionKey = `product-station-${product.id}-${item.value}`;
+                          const isBtnLoading = loadingActions[actionKey] ?? false;
+                          return (
+                            <button
+                              key={item.label}
+                              disabled={isBtnLoading}
+                              onClick={() => station(product.id, item.value)}
+                              className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1 disabled:opacity-40", product.station === item.value ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
+                            >
+                              {isBtnLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                              {item.label}
+                            </button>
+                          );
+                        })}
                         <span className="mx-1 hidden h-8 w-px bg-border sm:block" />
                         {[
                           { value: null, label: "Stokta" },
                           { value: "low" as const, label: "Az" },
                           { value: "out" as const, label: "Tükendi" }
-                        ].map((item) => (
-                          <button
-                            key={item.label}
-                            onClick={() => setStock(product, item.value)}
-                            className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold", stockState === item.value || (!stockState && item.value === null) ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
-                          >
-                            {item.label}
-                          </button>
-                        ))}
-                        <button onClick={() => setDisabled(product, "today")} className="rounded-lg bg-destructive/10 px-2.5 py-1.5 text-[11px] font-bold text-destructive">Bugün Kapat</button>
-                        <button onClick={() => setDisabled(product, "forever")} className="rounded-lg bg-destructive/10 px-2.5 py-1.5 text-[11px] font-bold text-destructive">Süresiz</button>
-                        <button onClick={() => setDisabled(product, null)} className="rounded-lg bg-secondary px-2.5 py-1.5 text-[11px] font-bold">Aktif Et</button>
+                        ].map((item) => {
+                          const actionKey = `product-stock-${product.id}-${item.value ?? "null"}`;
+                          const isBtnLoading = loadingActions[actionKey] ?? false;
+                          return (
+                            <button
+                              key={item.label}
+                              disabled={isBtnLoading}
+                              onClick={() => setStock(product, item.value)}
+                              className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1 disabled:opacity-40", stockState === item.value || (!stockState && item.value === null) ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
+                            >
+                              {isBtnLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                        {[
+                          { mode: "today" as const, label: "Bugün Kapat" },
+                          { mode: "forever" as const, label: "Süresiz" },
+                          { mode: null, label: "Aktif Et" }
+                        ].map((item) => {
+                          const actionKey = `product-disabled-${product.id}-${item.mode ?? "null"}`;
+                          const isBtnLoading = loadingActions[actionKey] ?? false;
+                          const isDestructive = item.mode !== null;
+                          return (
+                            <button
+                              key={item.label}
+                              disabled={isBtnLoading}
+                              onClick={() => setDisabled(product, item.mode)}
+                              className={cn(
+                                "rounded-lg px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1 disabled:opacity-40",
+                                isDestructive ? "bg-destructive/10 text-destructive" : "bg-secondary text-foreground"
+                              )}
+                            >
+                              {isBtnLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
+                              {item.label}
+                            </button>
+                          );
+                        })}
                       </div>
                     </li>
                     );

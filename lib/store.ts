@@ -282,7 +282,7 @@ async function seedDefaults(pool: Pool) {
 
   await pool.query(
     `delete from products where id = any($1::text[])`,
-    [["antipasti", "mantar-sote", "kofte", "dana-bonfile", "akdeniz-salata", "sufle", "turk-kahvesi", "limonata"]]
+    [["izgara-dana-bonfile", "izgara-kofte", "sicak-mantar-sote", "soguk-antipasti-tabagi", "akdeniz-salatasi", "sezar-salata", "sutlac", "cikolatali-sufle", "haydari", "koz-patlican", "coca-cola-zero", "yeni-raki-35cl", "tekirdag-raki-70cl", "yeni-raki-kadeh", "tekirdag-raki-kadeh", "bomonti-filtresiz", "smirnoff-vodka", "bacardi-rom", "beefeater-gin", "bombay-sapphire", "aperol", "campari", "urla-sunset", "bi-urla-spritz", "mojito", "negroni", "jack-daniels", "chivas-regal-12", "kup-beyaz-kadeh", "kup-kirmizi-sise", "pamukkale-nodus-kadeh", "pamukkale-anfora-sise", "suvla-sur-kadeh", "suvla-reserve-sise", "vinkara-kalecik-karasi-kadeh", "vinkara-reserve-sise", "urla-nexus-kadeh", "urla-tempus-sise", "usca-beyaz-kadeh", "usca-kirmizi-sise"]]
   );
 
   for (const product of defaultProducts) {

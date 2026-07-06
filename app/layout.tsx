@@ -16,8 +16,8 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: "Bi Urla Menu",
-  description: "QR menu, ordering, and restaurant order tracking dashboard."
+  title: "Ristorante Pizzeria Venedik Menu",
+  description: "QR menu, ordering, and restaurant order tracking dashboard for Ristorante Pizzeria Venedik."
 };
 
 export default function RootLayout({
