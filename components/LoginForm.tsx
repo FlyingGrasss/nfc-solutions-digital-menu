@@ -9,7 +9,7 @@ import { restaurant } from "@/lib/menu-data";
 export function LoginForm() {
   const searchParams = useSearchParams();
   const [name, setName] = useState("Admin");
-  const [password, setPassword] = useState("1234");
+  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -38,7 +38,7 @@ export function LoginForm() {
           <Image src={restaurant.logo} alt={restaurant.name} width={112} height={112} className="h-full w-full object-contain" />
         </div>
         <h1 className="mt-5 font-display text-3xl font-bold text-primary">Yönetim Girişi</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Demo kullanıcıları: Admin, Kasiyer, Garson, Mutfak, Bar. Şifre: 1234.</p>
+        <p className="mt-2 text-sm text-muted-foreground">Adınızı ve şifrenizi girin.</p>
         <div className="mt-6 grid gap-3 text-left">
           <label className="grid gap-1">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Ad</span>

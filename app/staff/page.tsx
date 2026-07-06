@@ -16,7 +16,7 @@ export default async function StaffIndexPage() {
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-4 py-10">
       <h1 className="font-display text-4xl font-bold text-primary">Personel Girişi</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Rol ekranını seçin. Demo şifresi tüm roller için 1234.</p>
+      <p className="mt-2 text-sm text-muted-foreground">Rol ekranınızı seçin.</p>
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         {roles.map((role) => {
           const Icon = role.icon;
