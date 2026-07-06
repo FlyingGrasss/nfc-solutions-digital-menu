@@ -42,9 +42,9 @@ export const metadata: Metadata = {
     images: [
       {
         url: "/og-image.jpg",
-        width: 1376,
-        height: 768,
-        alt: "Ristorante Pizzeria Venedik — İtalyan restoran, pizza ve makarna"
+        width: 1200,
+        height: 630,
+        alt: "Ristorante Pizzeria Venedik logosu"
       }
     ]
   },
