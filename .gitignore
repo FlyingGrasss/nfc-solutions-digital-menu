@@ -6,3 +6,4 @@ data/*.log
 data/dev-port.txt
 data/db.json
 npm-debug.log*
+tsconfig.tsbuildinfo
