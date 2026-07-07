@@ -31,12 +31,5 @@
     "dotenv": "^16.6.1",
     "prisma": "^7.8.0",
     "typescript": "^5.9.3"
-  },
-  "pnpm": {
-    "approvedBuilds": {
-      "prisma": true,
-      "@prisma/client": true,
-      "@prisma/engines": true
-    }
   }
 }
