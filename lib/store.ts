@@ -648,7 +648,7 @@ export async function deletePushSubscription(endpoint: string) {
 }
 
 // Staff
-export async function listStaff(role?: StaffRole) {
+export async function listStaff(role?: StaffRole): Promise<StaffMember[]> {
   const rows = await prisma.staff.findMany({
     where: role ? { role } : undefined,
     orderBy: { created_at: 'asc' }
