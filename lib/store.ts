@@ -15,6 +15,7 @@ import type {
   PaymentType,
   Product,
   ProductAvailability,
+  PushSubscriptionRecord,
   RestaurantSettings,
   StaffMember,
   StaffRole,
@@ -78,7 +79,7 @@ function mapOrder(row: any): Order {
   };
 }
 
-export async function listOrders(options: { active?: boolean; table_no?: string; startIso?: string; endIso?: string; station?: "kitchen" | "bar" } = {}) {
+export async function listOrders(options: { active?: boolean; table_no?: string; startIso?: string; endIso?: string; station?: "kitchen" | "bar" } = {}): Promise<Order[]> {
   const where: Prisma.OrderWhereInput = {};
   if (options.active) {
     where.status = { in: ["new", "approved", "served", "paid"] };
@@ -110,7 +111,7 @@ export async function listOrders(options: { active?: boolean; table_no?: string;
   return orders;
 }
 
-export async function createOrder(payload: { table_no: string; items: OrderItem[]; note?: string }) {
+export async function createOrder(payload: { table_no: string; items: OrderItem[]; note?: string }): Promise<Order> {
   const items = payload.items.map(item => ({ ...item, id: item.id || id() }));
   
   const order = await prisma.order.create({
@@ -140,7 +141,7 @@ export async function createOrder(payload: { table_no: string; items: OrderItem[
   return mapped;
 }
 
-export async function addOrderItemsForTable(payload: { table_no: string; items: OrderItem[] }) {
+export async function addOrderItemsForTable(payload: { table_no: string; items: OrderItem[] }): Promise<Order> {
   return await prisma.$transaction(async (tx) => {
     const existing = await tx.order.findFirst({
       where: { table_no: payload.table_no, status: { in: ["new", "approved", "served"] } },
@@ -201,7 +202,7 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
   });
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus) {
+export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<Order> {
   return await prisma.$transaction(async (tx) => {
     const existing = await tx.order.findUnique({ where: { id: orderId } });
     if (!existing) throw new Error("Sipariş bulunamadı");
@@ -245,7 +246,7 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus) {
   });
 }
 
-export async function recordPayment(orderId: string, type: PaymentType, amount: number) {
+export async function recordPayment(orderId: string, type: PaymentType, amount: number): Promise<Order> {
   return await prisma.$transaction(async (tx) => {
     const existing = await tx.order.findUnique({ where: { id: orderId } });
     if (!existing) throw new Error("Sipariş bulunamadı");
@@ -283,7 +284,7 @@ export async function recordPayment(orderId: string, type: PaymentType, amount: 
   });
 }
 
-export async function reverseLastPayment(orderId: string) {
+export async function reverseLastPayment(orderId: string): Promise<Order> {
   return await prisma.$transaction(async (tx) => {
     const existing = await tx.order.findUnique({ where: { id: orderId } });
     if (!existing) throw new Error("Sipariş bulunamadı");
@@ -319,7 +320,7 @@ export async function reverseLastPayment(orderId: string) {
   });
 }
 
-export async function mutateOrderItem(orderId: string, itemId: string, action: "inc" | "dec" | "delete" | "flag", flag?: ItemFlag | null) {
+export async function mutateOrderItem(orderId: string, itemId: string, action: "inc" | "dec" | "delete" | "flag", flag?: ItemFlag | null): Promise<Order> {
   return await prisma.$transaction(async (tx) => {
     const existing = await tx.order.findUnique({ where: { id: orderId } });
     if (!existing) throw new Error("Sipariş bulunamadı");
@@ -404,7 +405,7 @@ function mapProduct(row: any): Product {
   };
 }
 
-export async function listProducts() {
+export async function listProducts(): Promise<Product[]> {
   const products = await prisma.product.findMany();
   const availabilities = await prisma.productAvailability.findMany();
   
@@ -415,7 +416,7 @@ export async function listProducts() {
   });
 }
 
-export async function updateProductStation(productId: string, station: Product["station"]) {
+export async function updateProductStation(productId: string, station: Product["station"]): Promise<Product> {
   const p = await prisma.product.update({
     where: { id: productId },
     data: { station }
@@ -426,7 +427,7 @@ export async function updateProductStation(productId: string, station: Product["
   return mapProduct({ ...p, availability: av });
 }
 
-export async function upsertProduct(data: Product) {
+export async function upsertProduct(data: Product): Promise<Product> {
   const p = await prisma.product.upsert({
     where: { id: data.id },
     create: {
@@ -466,7 +467,7 @@ export async function deleteProduct(productId: string) {
 }
 
 // Availability
-export async function listProductAvailability() {
+export async function listProductAvailability(): Promise<ProductAvailability[]> {
   const rows = await prisma.productAvailability.findMany();
   return rows.map(r => ({
     id: r.id,
@@ -479,7 +480,7 @@ export async function listProductAvailability() {
   }));
 }
 
-export async function upsertProductAvailability(product_key: string, data: { disabled: boolean; disabled_mode: AvailabilityMode; disabled_until: string | null; stock_state: StockState | null }) {
+export async function upsertProductAvailability(product_key: string, data: { disabled: boolean; disabled_mode: AvailabilityMode; disabled_until: string | null; stock_state: StockState | null }): Promise<ProductAvailability> {
   const av = await prisma.productAvailability.upsert({
     where: { product_key },
     create: {
@@ -508,7 +509,7 @@ export async function upsertProductAvailability(product_key: string, data: { dis
   };
 }
 
-export async function patchProductAvailability(product_key: string, data: { disabled?: boolean; disabled_mode?: AvailabilityMode; disabled_until?: string | null; stock_state?: StockState | null }) {
+export async function patchProductAvailability(product_key: string, data: { disabled?: boolean; disabled_mode?: AvailabilityMode; disabled_until?: string | null; stock_state?: StockState | null }): Promise<ProductAvailability> {
   const existing = await prisma.productAvailability.findUnique({ where: { product_key } });
   return upsertProductAvailability(product_key, {
     disabled: data.disabled ?? existing?.disabled ?? false,
@@ -518,7 +519,7 @@ export async function patchProductAvailability(product_key: string, data: { disa
   });
 }
 
-export async function clearProductAvailability(product_key: string) {
+export async function clearProductAvailability(product_key: string): Promise<void> {
   try {
     await prisma.productAvailability.delete({ where: { product_key } });
   } catch {}
@@ -527,7 +528,7 @@ export async function clearProductAvailability(product_key: string) {
 }
 
 // Table Groups
-export async function listTableGroups() {
+export async function listTableGroups(): Promise<TableGroup[]> {
   const rows = await prisma.tableGroup.findMany({ orderBy: { created_at: 'asc' } });
   return rows.map(r => ({
     id: r.id,
@@ -546,7 +547,7 @@ function normalizeMembers(memberTables: string[]) {
   });
 }
 
-export async function createTableGroup(memberTables: string[]) {
+export async function createTableGroup(memberTables: string[]): Promise<TableGroup> {
   const members = normalizeMembers(memberTables);
   if (members.length < 2) throw new Error("En az iki masa seçilmeli.");
   return await prisma.$transaction(async (tx) => {
@@ -588,7 +589,7 @@ export async function createTableGroup(memberTables: string[]) {
   });
 }
 
-export async function deleteTableGroup(groupId: string) {
+export async function deleteTableGroup(groupId: string): Promise<TableGroup | null> {
   return await prisma.$transaction(async (tx) => {
     try {
       const group = await tx.tableGroup.delete({ where: { id: groupId } });
@@ -615,7 +616,7 @@ export async function deleteTableGroup(groupId: string) {
 }
 
 // Push Subs
-export async function upsertPushSubscription(data: { endpoint: string; keys: { p256dh: string; auth: string }; userAgent?: string | null }) {
+export async function upsertPushSubscription(data: { endpoint: string; keys: { p256dh: string; auth: string }; userAgent?: string | null }): Promise<PushSubscriptionRecord> {
   const sub = await prisma.pushSubscription.upsert({
     where: { endpoint: data.endpoint },
     create: {
@@ -640,7 +641,7 @@ export async function upsertPushSubscription(data: { endpoint: string; keys: { p
   };
 }
 
-export async function deletePushSubscription(endpoint: string) {
+export async function deletePushSubscription(endpoint: string): Promise<void> {
   try {
     await prisma.pushSubscription.delete({ where: { endpoint } });
   } catch {}
@@ -661,7 +662,7 @@ export async function listStaff(role?: StaffRole): Promise<StaffMember[]> {
   }));
 }
 
-export async function addStaff(data: { name: string; password: string; role: StaffRole }) {
+export async function addStaff(data: { name: string; password: string; role: StaffRole }): Promise<StaffMember> {
   const staff = await prisma.staff.create({
     data: {
       id: id(),
@@ -673,14 +674,14 @@ export async function addStaff(data: { name: string; password: string; role: Sta
   return { ...staff, role: staff.role as StaffRole };
 }
 
-export async function deleteStaff(staffId: string) {
+export async function deleteStaff(staffId: string): Promise<void> {
   await prisma.staff.deleteMany({
     where: { id: staffId, role: { not: 'admin' } }
   });
 }
 
 // Settings
-export async function getSettings() {
+export async function getSettings(): Promise<RestaurantSettings> {
   const settings = await prisma.restaurantSettings.findFirst({ orderBy: { created_at: 'asc' } });
   return {
     id: settings?.id ?? defaultSettings.id,
@@ -688,7 +689,7 @@ export async function getSettings() {
   };
 }
 
-export async function updateSettings(total_tables: number) {
+export async function updateSettings(total_tables: number): Promise<RestaurantSettings> {
   const existing = await prisma.restaurantSettings.findFirst({ orderBy: { created_at: 'asc' } });
   let settings;
   if (existing) {
@@ -706,7 +707,7 @@ export async function updateSettings(total_tables: number) {
 }
 
 // Logs
-export async function listLogs() {
+export async function listLogs(): Promise<OperationLog[]> {
   const rows = await prisma.operationLog.findMany({
     orderBy: { created_at: 'desc' },
     take: 200
@@ -723,7 +724,7 @@ export async function listLogs() {
 }
 
 // Closures
-export async function closeDay(day_date: string) {
+export async function closeDay(day_date: string): Promise<DayClosure> {
   const date = new Date(day_date);
   const closure = await prisma.dayClosure.upsert({
     where: { day_date: date },
@@ -742,7 +743,7 @@ export async function closeDay(day_date: string) {
   };
 }
 
-export async function getDayClosure(day_date: string) {
+export async function getDayClosure(day_date: string): Promise<DayClosure | null> {
   const date = new Date(day_date);
   const closure = await prisma.dayClosure.findUnique({ where: { day_date: date } });
   if (!closure) return null;
@@ -753,7 +754,7 @@ export async function getDayClosure(day_date: string) {
   };
 }
 
-export async function reopenDay(day_date: string) {
+export async function reopenDay(day_date: string): Promise<void> {
   try {
     await prisma.dayClosure.delete({ where: { day_date: new Date(day_date) } });
   } catch {}

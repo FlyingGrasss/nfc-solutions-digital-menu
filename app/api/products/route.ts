@@ -43,7 +43,7 @@ export async function PATCH(request: NextRequest) {
   }
   if (!product) {
     const products = await listProducts();
-    product = products.find((row) => row.id === body.id) ?? null;
+    product = products.find((row: Product) => row.id === body.id) ?? null;
   }
   return NextResponse.json({ product });
 }
