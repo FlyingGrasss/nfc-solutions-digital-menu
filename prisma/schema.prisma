@@ -1,0 +1,111 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model RestaurantSettings {
+  id           String   @id @default(uuid()) @db.Uuid
+  total_tables Int      @default(16)
+  created_at   DateTime @default(now()) @db.Timestamptz
+
+  @@map("restaurant_settings")
+}
+
+model Order {
+  id                       String   @id @default(uuid()) @db.Uuid
+  table_no                 String
+  items                    Json     @default("[]")
+  pending_additional_items Json?
+  status                   String   @default("new")
+  total                    Decimal  @default(0) @db.Decimal
+  payments                 Json     @default("[]")
+  payment_type             String?
+  note                     String?
+  created_at               DateTime @default(now()) @db.Timestamptz
+  updated_at               DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([status, created_at(sort: Desc)])
+  @@index([table_no, status])
+  @@map("orders")
+}
+
+model Product {
+  id          String   @id
+  name        String
+  category    String
+  description String   @default("")
+  price       Decimal  @default(0) @db.Decimal
+  image_url   String   @default("")
+  station     String?
+  subcategory String?
+  options     Json?
+  stock_state String?
+  created_at  DateTime @default(now()) @db.Timestamptz
+
+  @@map("products")
+}
+
+model Staff {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  password   String
+  role       String
+  created_at DateTime @default(now()) @db.Timestamptz
+
+  @@map("staff")
+}
+
+model OperationLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  action_type String
+  table_no    String?
+  amount      Decimal? @db.Decimal
+  staff_name  String?
+  meta        Json?
+  created_at  DateTime @default(now()) @db.Timestamptz
+
+  @@map("operation_logs")
+}
+
+model DayClosure {
+  id        String   @id @default(uuid()) @db.Uuid
+  day_date  DateTime @unique @db.Date
+  closed_at DateTime @default(now()) @db.Timestamptz
+
+  @@map("day_closures")
+}
+
+model TableGroup {
+  id              String   @id @default(uuid()) @db.Uuid
+  master_table_no String   @default("")
+  member_tables   Json     @default("[]")
+  created_at      DateTime @default(now()) @db.Timestamptz
+
+  @@map("table_groups")
+}
+
+model ProductAvailability {
+  id             String    @id @default(uuid()) @db.Uuid
+  product_key    String    @unique
+  disabled       Boolean   @default(false)
+  disabled_mode  String?
+  disabled_until DateTime? @db.Timestamptz
+  stock_state    String?
+  updated_at     DateTime  @default(now()) @updatedAt @db.Timestamptz
+
+  @@map("product_availability")
+}
+
+model PushSubscription {
+  id         String   @id @default(uuid()) @db.Uuid
+  endpoint   String   @unique
+  keys       Json     @default("{}")
+  user_agent String?
+  created_at DateTime @default(now()) @db.Timestamptz
+  updated_at DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@map("push_subscriptions")
+}

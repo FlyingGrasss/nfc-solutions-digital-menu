@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.8.0",
+    "@prisma/client": "^7.8.0",
     "@tailwindcss/postcss": "^4.1.18",
     "@vercel/blob": "^2.5.0",
     "clsx": "^2.1.1",
@@ -26,6 +28,15 @@
     "@types/pg": "^8.20.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
+    "dotenv": "^16.6.1",
+    "prisma": "^7.8.0",
     "typescript": "^5.9.3"
+  },
+  "pnpm": {
+    "approvedBuilds": {
+      "prisma": true,
+      "@prisma/client": true,
+      "@prisma/engines": true
+    }
   }
 }

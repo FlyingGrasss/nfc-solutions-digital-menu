@@ -1,34 +1,39 @@
 "use client";
 
 import Image from "next/image";
-import { Check, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   categories,
   products as defaultProducts,
   restaurant,
 } from "@/lib/menu-data";
-import type { OptionGroup, OrderItem, Product } from "@/lib/types";
+import type { OptionGroup, Order, OrderItem, Product } from "@/lib/types";
 import { cn, currency, isAvailabilityDisabled } from "@/lib/utils";
 
 type CartItem = OrderItem & { key: string };
 
-export function MenuApp({ initialTable }: { initialTable?: string }) {
+export function MenuApp({ initialTable, canOrder = false }: { initialTable?: string, canOrder?: boolean }) {
   const [activeCategory, setActiveCategory] = useState(categories[0]?.id ?? "");
   const [menuProducts, setMenuProducts] = useState<Product[]>(defaultProducts);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [manualTable, setManualTable] = useState("");
   const [confirmedManualTable, setConfirmedManualTable] = useState("");
-  const [drawer, setDrawer] = useState<"closed" | "review" | "success">(
-    "closed",
-  );
+  const [drawer, setDrawer] = useState<"closed" | "review" | "success">("closed");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [showOrderDisabledWarning, setShowOrderDisabledWarning] = useState(false);
+  const [placedOrders, setPlacedOrders] = useState<Order[]>([]);
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [activeOrdersExpanded, setActiveOrdersExpanded] = useState(false);
   const [expandedSubcategories, setExpandedSubcategories] = useState<
     Record<string, boolean>
   >({});
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
+  const tableNo = initialTable ?? confirmedManualTable;
+
+  // Fetch products from DB (live stock/availability)
   useEffect(() => {
     let cancelled = false;
     fetch("/api/products")
@@ -37,10 +42,23 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
         if (!cancelled && json.products?.length) setMenuProducts(json.products);
       })
       .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, []);
+
+  // Fetch active orders for this table (so they persist across refreshes)
+  const fetchTableOrders = useCallback(async (tbl: string) => {
+    try {
+      const res = await fetch(`/api/orders?active=1&table_no=${encodeURIComponent(tbl)}`);
+      if (!res.ok) return;
+      const data = await res.json() as { orders?: Order[] };
+      if (data.orders) setPlacedOrders(data.orders);
+    } catch { /* ignore */ }
+  }, []);
+
+  useEffect(() => {
+    if (tableNo) fetchTableOrders(tableNo);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tableNo]);
 
   const groupedProducts = useMemo(() => {
     const map = new Map<string, Product[]>();
@@ -54,7 +72,6 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
 
   const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
   const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const tableNo = initialTable ?? confirmedManualTable;
 
   const scrollTo = (categoryId: string) => {
     setActiveCategory(categoryId);
@@ -131,8 +148,13 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
           items: cart.map(({ key: _key, ...item }) => item),
         }),
       });
-      if (!response.ok) throw new Error("Sipariş gönderilemedi");
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({})) as { error?: string };
+        throw new Error(errData.error ?? "Sipariş gönderilemedi");
+      }
       setCart([]);
+      // Refresh all orders for this table from the server
+      await fetchTableOrders(tableNo);
       setDrawer("success");
     } catch (error) {
       setSubmitError(
@@ -415,8 +437,58 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
         })}
       </main>
 
-      {cartCount > 0 ? (
-        <div className="fixed inset-x-0 bottom-0 z-40 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-4 pt-3">
+      {/* Fixed bottom area: active orders bar + cart FAB */}
+      <div className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-4 pt-2">
+        {/* Active orders mini-bar */}
+        {placedOrders.length > 0 && (
+          <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-soft)]">
+            <button
+              onClick={() => setActiveOrdersExpanded((v) => !v)}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-sm"
+            >
+              <span className="flex items-center gap-2 font-semibold">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+                  {placedOrders.reduce((s, o) => s + o.items.reduce((a, i) => a + i.qty, 0), 0)}
+                </span>
+                Aktif Siparişler
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="font-bold text-primary">{currency(placedOrders.reduce((s, o) => s + o.total, 0))}</span>
+                <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", activeOrdersExpanded && "rotate-180")} />
+              </span>
+            </button>
+            {activeOrdersExpanded && (
+              <div className="border-t border-border px-4 pb-3 pt-2 space-y-1.5">
+                {placedOrders.flatMap((order) =>
+                  order.items.map((item, i) => {
+                    const product = menuProducts.find((p) => p.id === item.productId);
+                    return (
+                      <div key={`${order.id}-${i}`} className="flex items-center gap-3 text-sm">
+                        {product?.image ? (
+                          <button
+                            onClick={() => setLightboxSrc(product.image)}
+                            className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg"
+                          >
+                            <Image src={product.image} alt={item.name} fill className="object-cover" />
+                          </button>
+                        ) : (
+                          <div className="h-9 w-9 shrink-0 rounded-lg bg-secondary" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">
+                          <span className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">{item.qty}</span>
+                          {item.name}
+                        </span>
+                        <span className="shrink-0 font-medium text-muted-foreground">{currency(item.price * item.qty)}</span>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        )}
+        {/* Cart FAB */}
+        {cartCount > 0 ? (
           <button
             onClick={() => setDrawer("review")}
             className="mx-auto flex w-full max-w-5xl items-center justify-between rounded-2xl px-5 py-4 text-primary-foreground shadow-[var(--shadow-warm)] transition active:scale-[0.99]"
@@ -433,6 +505,45 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
             </span>
             <span className="font-bold">{currency(total)}</span>
           </button>
+        ) : null}
+      </div>
+      {showOrderDisabledWarning ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-center shadow-[var(--shadow-warm)]">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+              <ShoppingBag className="h-8 w-8" />
+            </div>
+            <h3 className="mt-4 font-display text-xl font-bold">Sipariş Kapalı</h3>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Sipariş verebilmek için lütfen masanızdaki QR kodu okutun. Şu an sadece menüyü inceleyebilirsiniz.
+            </p>
+            <button
+              onClick={() => setShowOrderDisabledWarning(false)}
+              className="mt-6 h-12 w-full rounded-xl bg-secondary font-bold text-secondary-foreground"
+            >
+              Tamam
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Lightbox */}
+      {lightboxSrc ? (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-sm"
+          onClick={() => setLightboxSrc(null)}
+        >
+          <button
+            className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white"
+            onClick={() => setLightboxSrc(null)}
+            aria-label="Kapat"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <div className="relative max-h-[80dvh] max-w-[90vw] overflow-hidden rounded-2xl shadow-2xl">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={lightboxSrc} alt="" className="block max-h-[80dvh] max-w-[90vw] object-contain" />
+          </div>
         </div>
       ) : null}
 
@@ -451,6 +562,12 @@ export function MenuApp({ initialTable }: { initialTable?: string }) {
         onRemove={removeItem}
         onSubmit={submitOrder}
         error={submitError}
+        canOrder={canOrder}
+        onOrderDisabled={() => setShowOrderDisabledWarning(true)}
+        placedOrders={placedOrders}
+        menuProducts={menuProducts}
+        onAddMore={() => setDrawer("closed")}
+        onImageClick={(src) => setLightboxSrc(src)}
       />
     </div>
   );
@@ -732,6 +849,12 @@ function CartDrawer({
   onQty,
   onRemove,
   onSubmit,
+  canOrder,
+  onOrderDisabled,
+  placedOrders,
+  menuProducts,
+  onAddMore,
+  onImageClick,
 }: {
   state: "closed" | "review" | "success";
   tableNo?: string;
@@ -747,6 +870,12 @@ function CartDrawer({
   onQty: (key: string, delta: number) => void;
   onRemove: (key: string) => void;
   onSubmit: () => void;
+  canOrder: boolean;
+  onOrderDisabled: () => void;
+  placedOrders: Order[];
+  menuProducts: Product[];
+  onAddMore: () => void;
+  onImageClick: (src: string) => void;
 }) {
   if (state === "closed") return null;
 
@@ -779,12 +908,21 @@ function CartDrawer({
                 const match = item.name.match(/^(.+?) \((.+)\)$/);
                 const base = match?.[1] ?? item.name;
                 const variants = match?.[2]?.split(" • ") ?? [];
+                const product = menuProducts.find((p) => p.id === item.productId);
                 return (
                   <div
                     key={item.key}
                     className="rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-soft)]"
                   >
                     <div className="flex items-start gap-3">
+                      {product?.image ? (
+                        <button
+                          onClick={() => onImageClick(product.image)}
+                          className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl"
+                        >
+                          <Image src={product.image} alt={base} fill className="object-cover" />
+                        </button>
+                      ) : null}
                       <div className="min-w-0 flex-1 space-y-1.5">
                         <p className="break-words font-semibold leading-snug">
                           {base}
@@ -802,7 +940,7 @@ function CartDrawer({
                           </div>
                         ) : null}
                         <p className="text-xs text-muted-foreground">
-                          Birim:{" "}
+                          Birim{" "}
                           <span className="font-semibold text-foreground">
                             {currency(item.price)}
                           </span>
@@ -900,7 +1038,14 @@ function CartDrawer({
                 disabled={
                   !hasConfirmedTable || cart.length === 0 || isSubmitting
                 }
-                onClick={onSubmit}
+                onClick={(e) => {
+                  if (!canOrder) {
+                    e.preventDefault();
+                    onOrderDisabled();
+                    return;
+                  }
+                  onSubmit();
+                }}
                 className="relative h-14 w-full overflow-hidden rounded-2xl text-base font-bold text-primary-foreground shadow-[var(--shadow-warm)] disabled:opacity-50"
                 style={{ background: "var(--gradient-warm)" }}
               >
@@ -912,21 +1057,69 @@ function CartDrawer({
             </footer>
           </>
         ) : (
-          <div className="flex flex-col items-center bg-[color:var(--success)]/10 px-6 py-12 text-center">
-            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[color:var(--success)] text-[color:var(--success-foreground)] shadow-[var(--shadow-warm)]">
-              <Check className="h-10 w-10" strokeWidth={3} />
+          <div className="flex flex-col">
+            {/* Success header */}
+            <div className="flex flex-col items-center bg-[color:var(--success)]/10 px-6 pb-6 pt-10 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-[color:var(--success)] text-[color:var(--success-foreground)] shadow-[var(--shadow-warm)]">
+                <Check className="h-8 w-8" strokeWidth={3} />
+              </div>
+              <h3 className="mt-4 text-xl font-bold">Siparişiniz alındı!</h3>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Masa {tableNo} — mutfağa iletildi.
+              </p>
             </div>
-            <h3 className="mt-6 text-2xl font-bold">Siparişiniz alındı</h3>
-            <p className="mt-2 text-sm text-muted-foreground">
-              Masa {tableNo} - siparişiniz hazırlanıyor.
-            </p>
-            <button
-              onClick={onClose}
-              className="mt-8 h-12 w-full rounded-xl font-bold text-primary-foreground"
-              style={{ background: "var(--gradient-warm)" }}
-            >
-              Menüye Dön
-            </button>
+
+            {/* Placed orders list with images */}
+            {placedOrders.length > 0 && (
+              <div className="max-h-[40dvh] overflow-y-auto border-t border-border px-4 py-3 space-y-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-2">Masa {tableNo} siparişleri</p>
+                {placedOrders.flatMap((order) =>
+                  (order.items as OrderItem[]).map((item, i) => {
+                    const product = menuProducts.find((p) => p.id === item.productId);
+                    return (
+                      <div key={`${order.id}-${i}`} className="flex items-center gap-3 rounded-xl bg-secondary px-3 py-2 text-sm">
+                        {product?.image ? (
+                          <button
+                            onClick={() => onImageClick(product.image)}
+                            className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg"
+                          >
+                            <Image src={product.image} alt={item.name} fill className="object-cover" />
+                          </button>
+                        ) : (
+                          <div className="h-10 w-10 shrink-0 rounded-lg bg-card" />
+                        )}
+                        <span className="min-w-0 flex-1 font-medium">
+                          <span className="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">{item.qty}</span>
+                          {item.name}
+                        </span>
+                        <span className="shrink-0 font-semibold tabular-nums text-muted-foreground">{currency(item.price * item.qty)}</span>
+                      </div>
+                    );
+                  })
+                )}
+                <div className="flex items-center justify-between pt-1 text-sm font-bold">
+                  <span>Toplam</span>
+                  <span className="text-primary">{currency(placedOrders.reduce((s, o) => s + o.total, 0))}</span>
+                </div>
+              </div>
+            )}
+
+            {/* Actions */}
+            <div className="flex flex-col gap-2 border-t border-border px-4 pb-5 pt-3">
+              <button
+                onClick={onAddMore}
+                className="h-12 w-full rounded-xl font-bold text-primary-foreground shadow-[var(--shadow-warm)]"
+                style={{ background: "var(--gradient-warm)" }}
+              >
+                Menüye Dön / Ekle
+              </button>
+              <button
+                onClick={onClose}
+                className="h-12 w-full rounded-xl bg-secondary font-semibold text-secondary-foreground"
+              >
+                Kapat
+              </button>
+            </div>
           </div>
         )}
       </div>

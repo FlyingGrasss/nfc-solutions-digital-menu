@@ -76,7 +76,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     role === "kasiyer" ? "adisyon" : role === "mutfak" || role === "bar" ? "orders" : "orders"
   );
   const [loading, setLoading] = useState(true);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [tableGroups, setTableGroups] = useState<TableGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [mergeMode, setMergeMode] = useState(false);
@@ -168,13 +168,51 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     for (const groupView of groupedViews) {
       for (const table of groupView.group.member_tables) map.set(table, groupView);
     }
+
+    // Group all non-table-group orders by table_no
+    const ordersByTable = new Map<string, Order[]>();
     for (const order of orders) {
-      if (!groupedTables.has(order.table_no) && !map.has(order.table_no)) map.set(order.table_no, order);
+      if (groupedTables.has(order.table_no)) continue;
+      const existing = ordersByTable.get(order.table_no) ?? [];
+      existing.push(order);
+      ordersByTable.set(order.table_no, existing);
     }
+
+    // Merge multiple orders for the same table into one combined order
+    for (const [table, tableOrders] of ordersByTable) {
+      if (tableOrders.length === 1) {
+        map.set(table, tableOrders[0]);
+      } else {
+        // Merge all items from all orders into the newest order's shell
+        const newest = tableOrders[0]; // already sorted by created_at desc from API
+        const allItems = tableOrders.flatMap((o) => o.items.map((item) => ({ ...item, id: `${o.id}:${item.id}` })));
+        const allPending = tableOrders.flatMap((o) => (o.pending_additional_items ?? []).map((item) => ({ ...item, id: `${o.id}:${item.id}` })));
+        const allPayments = tableOrders.flatMap((o) => o.payments);
+        const totalAmount = tableOrders.reduce((sum, o) => sum + Number(o.total), 0);
+        const statuses = new Set(tableOrders.map((o) => o.status));
+        const mergedStatus: OrderStatus = statuses.has("new") ? "new" : statuses.has("approved") ? "approved" : statuses.has("served") ? "served" : statuses.has("paid") ? "paid" : newest.status;
+        const merged: Order = {
+          ...newest,
+          items: allItems,
+          pending_additional_items: allPending.length ? allPending : null,
+          payments: allPayments,
+          total: totalAmount,
+          status: mergedStatus,
+        };
+        map.set(table, merged);
+      }
+    }
+
     return map;
   }, [groupedViews, orders]);
 
-  const selectedOrder = orders.find((order) => order.id === selectedOrderId) ?? null;
+  const selectedOrder = (() => {
+    if (!selectedTable) return null;
+    const row = activeByTable.get(selectedTable);
+    if (!row) return null;
+    if ("group" in row) return null; // handled by selectedGroup
+    return row as Order;
+  })();
   const selectedGroup = groupedViews.find((view) => view.group.id === selectedGroupId) ?? null;
 
   const updateOrder = async (id: string, body: unknown) => {
@@ -192,15 +230,27 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     }
   };
 
-  const mutateItem = async (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => {
-    const actionKey = `item-mutate-${itemId}-${action}`;
+  const mutateItem = async (passedOrderId: string, passedItemId: string, action: string, flag?: ItemFlag | null) => {
+    let orderId = passedOrderId;
+    let itemId = passedItemId;
+    if (passedItemId.includes(":")) {
+      const colonIndex = passedItemId.indexOf(":");
+      orderId = passedItemId.substring(0, colonIndex);
+      itemId = passedItemId.substring(colonIndex + 1);
+    }
+    const actionKey = `item-mutate-${passedItemId}-${action}`;
     setActionLoading(actionKey, true);
     try {
-      await fetch(`/api/orders/${orderId}/items`, {
+      const response = await fetch(`/api/orders/${orderId}/items`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itemId, action, flag })
       });
+      if (!response.ok) {
+        const data = await response.json();
+        alert(`Hata: ${data.error}`);
+        return;
+      }
       await load();
     } finally {
       setActionLoading(actionKey, false);
@@ -208,8 +258,10 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   };
 
   const payment = async (order: Order, type: PaymentType, amount?: number) => {
-    const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
-    const remaining = Math.max(0, Number((order.total - paid).toFixed(2)));
+    const tableOrders = orders.filter((o) => o.table_no === order.table_no);
+    const paid = tableOrders.reduce((sum, o) => sum + o.payments.reduce((s, row) => s + Number(row.amount), 0), 0);
+    const total = tableOrders.reduce((sum, o) => sum + Number(o.total), 0);
+    const remaining = Math.max(0, Number((total - paid).toFixed(2)));
     setPaymentRequest({
       mode: "order",
       type,
@@ -217,7 +269,8 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       max: remaining,
       amount: String(amount ?? remaining),
       splitAmounts: [],
-      orderId: order.id
+      orderId: order.id,
+      memberOrderIds: tableOrders.map((o) => o.id)
     });
   };
 
@@ -269,7 +322,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
 
     setActionLoading("submit-payment", true);
     try {
-      if (paymentRequest.mode === "order" && paymentRequest.orderId) {
+      if (paymentRequest.mode === "order" && paymentRequest.orderId && !paymentRequest.memberOrderIds) {
         for (const amount of amounts) {
           await fetch(`/api/orders/${paymentRequest.orderId}`, {
             method: "PATCH",
@@ -347,8 +400,10 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   };
 
   const groupItem = async (_groupOrderId: string, encodedItemId: string, action: string, flag?: ItemFlag | null) => {
-    const [orderId, itemId] = encodedItemId.split(":");
-    if (!orderId || !itemId) return;
+    const colonIdx = encodedItemId.indexOf(":");
+    if (colonIdx === -1) return;
+    const orderId = encodedItemId.substring(0, colonIdx);
+    const itemId = encodedItemId.substring(colonIdx + 1);
     await mutateItem(orderId, itemId, action, flag);
   };
 
@@ -534,7 +589,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
                         return;
                       }
                       if (grouped) setSelectedGroupId(grouped.group.id);
-                      else if (order) setSelectedOrderId(order.id);
+                      else if (order) setSelectedTable(table);
                       else openServiceForTable(table);
                     }}
                     className={cn("min-h-32 rounded-3xl border p-4 text-left shadow-[var(--shadow-soft)] transition active:scale-[0.98]", meta.card, order?.status === "new" && "animate-order-pulse", selectedForMerge && "ring-4 ring-primary")}
@@ -571,10 +626,18 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       {selectedOrder ? (
         <OrderSheet
           order={selectedOrder}
-          onClose={() => setSelectedOrderId(null)}
-          onStatus={(status) => updateOrder(selectedOrder.id, { status })}
+          onClose={() => setSelectedTable(null)}
+          onStatus={(status) => {
+            // Update ALL orders for this table (not just the merged shell's ID)
+            const tableOrders = orders.filter((o) => o.table_no === selectedOrder.table_no);
+            Promise.all(tableOrders.map((o) => updateOrder(o.id, { status })));
+          }}
           onPayment={(type) => payment(selectedOrder, type)}
-          onUndoPayment={() => undoPayment(selectedOrder.id)}
+          onUndoPayment={() => {
+            const tableOrders = orders.filter((o) => o.table_no === selectedOrder.table_no);
+            const target = [...tableOrders].reverse().find((o) => o.payments.length > 0);
+            if (target) undoPayment(target.id);
+          }}
           onItem={mutateItem}
           onAddService={() => openServiceForTable(selectedOrder.table_no)}
           loadingActions={loadingActions}

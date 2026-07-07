@@ -63,3 +63,33 @@ export function passwordsMatch(left: string, right: string) {
   const rightBuffer = Buffer.from(right);
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 }
+
+export const tableCookieName = "nfc_table";
+
+export function createTableToken(table_no: string) {
+  const payload = base64url(
+    JSON.stringify({
+      table_no,
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 1 // 1 hour
+    })
+  );
+  return `${payload}.${signPayload(payload)}`;
+}
+
+export function verifyTableToken(token?: string | null): string | null {
+  if (!token) return null;
+  const [payload, signature] = token.split(".");
+  if (!payload || !signature) return null;
+  const expected = signPayload(payload);
+  const left = Buffer.from(signature);
+  const right = Buffer.from(expected);
+  if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { table_no: string; exp: number };
+    if (!parsed.table_no || !parsed.exp) return null;
+    if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
+    return parsed.table_no;
+  } catch {
+    return null;
+  }
+}

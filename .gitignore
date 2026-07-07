@@ -7,3 +7,5 @@ data/dev-port.txt
 data/db.json
 npm-debug.log*
 tsconfig.tsbuildinfo
+
+/lib/generated/prisma
