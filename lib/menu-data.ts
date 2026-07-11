@@ -5,36 +5,39 @@ import type {
   RestaurantSettings,
   StaffMember,
 } from "./types";
-import businessData from "../business.json";
 
-export const defaultRestaurantSlug = "pizzavenedik";
-export const restaurant = {
-  ...businessData.restaurant,
+// This is only the no-database fallback. Real restaurant data is loaded by slug.
+export const defaultRestaurantSlug = "nfcturkey";
+export const restaurant: RestaurantPublic = {
+  id: "default",
   slug: defaultRestaurantSlug,
+  name: "nfcturkey",
+  logo: "/nfcturkey-logo.svg",
+  logoAlt: "nfcturkey logosu",
+  heroVideo: "",
+  contact: { phone: "" },
+  landing: { heading: "nfcturkey" },
   hero: {
-    eyebrow: "İzmir · 1979'dan beri",
-    footer: "NFC/QR Menü · Masada Sipariş",
-    buttons: [
-      { label: "Pizzalar", kind: "category", target: "Pizzalar", variant: "primary" },
-      { label: "Rezervasyon", kind: "phone", variant: "secondary" },
-      { label: "İçecekler", kind: "category", target: "İçecekler", variant: "primary" }
-    ]
-  }
-} as RestaurantPublic;
-export const tableKeys: Record<string, string> = businessData.tableKeys;
-export const categories = businessData.categories as Category[];
-export const products = businessData.products.map((product) => ({
-  ...product,
-  nutrition: (product as { nutrition?: Product["nutrition"] }).nutrition ?? {
-    calories: 0,
-    protein: 0,
-    fat: 0,
-    carbohydrates: 0,
-    fiber: 0
-  }
-})) as Product[];
+    eyebrow: "Dijital menü",
+    footer: "NFC/QR Menü",
+    backgroundImage: "/nfcturkey-logo.svg",
+    buttons: []
+  },
+  pageTitles: {
+    customer: "nfcturkey",
+    admin: "nfcturkey Admin"
+  },
+  metaDescription: "Restoranlar için dijital menü ve sipariş sistemi.",
+  orderingEnabled: true,
+  secureOrdering: true,
+  tableTokenDurationMinutes: 60,
+  tables: Array.from({ length: 20 }, (_, index) => String(index + 1))
+};
 
-// Default placeholder for store.ts initialization if DB is empty
+export const tableKeys: Record<string, string> = {};
+export const categories: Category[] = [];
+export const products: Product[] = [];
+
 export const defaultSettings: RestaurantSettings = {
   id: "default",
   total_tables: restaurant.tables.length,
@@ -44,7 +47,7 @@ export const defaultStaff: StaffMember[] = [
   {
     id: "admin-1",
     name: "Admin",
-    password: "123", // the real admin password is now in env
+    password: "nfcturkey-admin-sifre",
     role: "admin",
   },
 ];

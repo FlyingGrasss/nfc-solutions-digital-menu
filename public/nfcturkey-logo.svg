@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 220" role="img" aria-labelledby="title desc">
+  <title id="title">nfcturkey</title>
+  <desc id="desc">nfcturkey digital menu wordmark</desc>
+  <rect width="720" height="220" rx="36" fill="#fff7ef"/>
+  <path d="M70 82h88M70 112h56M70 142h88" stroke="#8f0928" stroke-width="12" stroke-linecap="round"/>
+  <path d="M174 66c37 8 58 30 58 54s-21 46-58 54M195 84c22 6 34 18 34 36s-12 30-34 36" fill="none" stroke="#229b55" stroke-width="10" stroke-linecap="round"/>
+  <text x="276" y="139" fill="#8f0928" font-family="Arial, Helvetica, sans-serif" font-size="74" font-weight="700" letter-spacing="0">nfc</text>
+  <text x="448" y="139" fill="#229b55" font-family="Arial, Helvetica, sans-serif" font-size="74" font-weight="700" letter-spacing="0">turkey</text>
+  <path d="M279 165h326" stroke="#e4b348" stroke-width="7" stroke-linecap="round"/>
+</svg>

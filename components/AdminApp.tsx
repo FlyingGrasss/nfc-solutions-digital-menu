@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BarChart3, Bell, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ArrowRightLeft, BarChart3, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { categories, restaurant } from "@/lib/menu-data";
 import type { Expense, ExpensePaymentType, HeroButton, ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, RestaurantConfig, StaffMember, StaffRole, StockState, TableGroup } from "@/lib/types";
 import { cn, currency, displayTime, isAvailabilityDisabled, productKey, todayRangeIstanbul } from "@/lib/utils";
@@ -67,6 +67,10 @@ type ProductForm = {
   };
 };
 
+type DeletedOrderToast = {
+  orders: Order[];
+};
+
 type EditableHeroButton = {
   label: string;
   kind: HeroButton["kind"];
@@ -83,6 +87,9 @@ type RestaurantForm = {
   phone: string;
   landingHeading: string;
   metaDescription: string;
+  orderingEnabled: boolean;
+  secureOrdering: boolean;
+  tableTokenDurationMinutes: string;
   hero: {
     eyebrow: string;
     footer: string;
@@ -125,6 +132,9 @@ const restaurantFormFromConfig = (config: RestaurantConfig): RestaurantForm => (
   phone: config.restaurant.contact.phone,
   landingHeading: config.restaurant.landing.heading,
   metaDescription: config.restaurant.metaDescription,
+  orderingEnabled: config.restaurant.orderingEnabled,
+  secureOrdering: config.restaurant.secureOrdering,
+  tableTokenDurationMinutes: String(config.restaurant.tableTokenDurationMinutes),
   hero: {
     eyebrow: config.restaurant.hero.eyebrow,
     footer: config.restaurant.hero.footer,
@@ -144,8 +154,8 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const queryClient = useQueryClient();
   const adminRestaurant = initialConfig?.restaurant ?? restaurant;
   const adminCategories = initialConfig?.categories ?? categories;
-  const [tab, setTab] = useState<"orders" | "adisyon" | "settings" | "logs">(
-    role === "kasiyer" ? "adisyon" : role === "mutfak" || role === "bar" ? "orders" : "orders"
+  const [tab, setTab] = useState<"orders" | "kitchen" | "adisyon" | "settings" | "logs">(
+    role === "kasiyer" ? "orders" : role === "mutfak" || role === "bar" ? "orders" : "orders"
   );
   const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
   const adminApi = (path: string) => `${path}${path.includes("?") ? "&" : "?"}restaurant=${encodeURIComponent(restaurantSlug)}`;
@@ -182,6 +192,9 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const setSnapshot = (updater: (current: AdminSnapshot) => AdminSnapshot) => {
     queryClient.setQueryData<AdminSnapshot>(snapshotKey, (current) => updater(current ?? { orders: [], settings, tableGroups: [], products: [] }));
   };
+  const revalidateSnapshot = () => {
+    void queryClient.invalidateQueries({ queryKey: snapshotKey, refetchType: "none" });
+  };
   const setOrders = (updater: React.SetStateAction<Order[]>) => {
     setSnapshot((current) => ({ ...current, orders: typeof updater === "function" ? (updater as (value: Order[]) => Order[])(current.orders) : updater }));
   };
@@ -192,11 +205,15 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [mergeMode, setMergeMode] = useState(false);
   const [mergeTables, setMergeTables] = useState<string[]>([]);
-  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [serviceTarget, setServiceTarget] = useState<ServiceTarget | null>(null);
   const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
   const [moveRequest, setMoveRequest] = useState<{ from: string; to: string } | null>(null);
+  const [deletedOrderToast, setDeletedOrderToast] = useState<DeletedOrderToast | null>(null);
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
+  const orderMutationVersions = useRef(new Map<string, number>());
+  const groupMutationVersions = useRef(new Map<string, number>());
+  const itemMutationVersions = useRef(new Map<string, number>());
+  const serviceMutationVersions = useRef(new Map<string, number>());
 
   const setActionLoading = (key: string, isLoading: boolean) => {
     setLoadingActions((prev) => ({ ...prev, [key]: isLoading }));
@@ -225,8 +242,10 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   }, [restaurantSlug, refetchSnapshot]);
 
   useEffect(() => {
-    if (typeof Notification !== "undefined") setNotificationsEnabled(Notification.permission === "granted");
-  }, []);
+    if (!deletedOrderToast) return;
+    const timeout = window.setTimeout(() => setDeletedOrderToast(null), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [deletedOrderToast]);
 
   const tables = Array.from({ length: settings.total_tables }, (_, index) => String(index + 1));
   const groupedViews = useMemo(() => {
@@ -314,6 +333,8 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
 
   const updateOrder = async (id: string, body: unknown) => {
     const actionKey = `order-status-${id}`;
+    const mutationVersion = (orderMutationVersions.current.get(id) ?? 0) + 1;
+    orderMutationVersions.current.set(id, mutationVersion);
     setActionLoading(actionKey, true);
     const previous = orders;
     if (body && typeof body === "object" && "status" in body) {
@@ -330,12 +351,17 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       });
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "İşlem başarısız.");
-      setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+      if (orderMutationVersions.current.get(id) === mutationVersion) {
+        setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+        revalidateSnapshot();
+      }
     } catch (error) {
-      setOrders(previous);
-      alert(error instanceof Error ? error.message : "İşlem başarısız.");
+      if (orderMutationVersions.current.get(id) === mutationVersion) {
+        setOrders(previous);
+        alert(error instanceof Error ? error.message : "İşlem başarısız.");
+      }
     } finally {
-      setActionLoading(actionKey, false);
+      if (orderMutationVersions.current.get(id) === mutationVersion) setActionLoading(actionKey, false);
     }
   };
 
@@ -347,13 +373,13 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       orderId = passedItemId.substring(0, colonIndex);
       itemId = passedItemId.substring(colonIndex + 1);
     }
-    const actionKey = `item-mutate-${passedItemId}-${action}`;
-    setActionLoading(actionKey, true);
+    const mutationKey = `${orderId}:${itemId}`;
+    const mutationVersion = (itemMutationVersions.current.get(mutationKey) ?? 0) + 1;
+    itemMutationVersions.current.set(mutationKey, mutationVersion);
     const previous = orders;
     const target = orders.find((order) => order.id === orderId);
     const targetItem = target?.items.find((item) => item.id === itemId);
     if (!target || !targetItem) {
-      setActionLoading(actionKey, false);
       return;
     }
     const nextItems = target.items.map((item) => ({ ...item }));
@@ -381,12 +407,12 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       });
       const data = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !data.order) throw new Error(data.error ?? "İşlem başarısız.");
-      setOrders((current) => current.map((order) => order.id === data.order!.id ? data.order! : order));
+      if (itemMutationVersions.current.get(mutationKey) === mutationVersion) revalidateSnapshot();
     } catch (error) {
-      setOrders(previous);
-      alert(error instanceof Error ? error.message : "İşlem başarısız.");
-    } finally {
-      setActionLoading(actionKey, false);
+      if (itemMutationVersions.current.get(mutationKey) === mutationVersion) {
+        setOrders(previous);
+        alert(error instanceof Error ? error.message : "İşlem başarısız.");
+      }
     }
   };
 
@@ -409,6 +435,8 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
 
   const groupStatus = async (view: GroupedOrderView, status: OrderStatus) => {
     const actionKey = `group-status-${view.group.id}`;
+    const mutationVersion = (groupMutationVersions.current.get(view.group.id) ?? 0) + 1;
+    groupMutationVersions.current.set(view.group.id, mutationVersion);
     setActionLoading(actionKey, true);
     const previous = orders;
     setOrders((current) => current.map((order) => view.memberOrderIds.includes(order.id) ? { ...order, status, updated_at: new Date().toISOString() } : order));
@@ -423,18 +451,23 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       const payloads = await Promise.all(responses.map((response) => response.json().catch(() => ({})) as Promise<{ order?: Order; error?: string }>));
       const failed = payloads.find((payload, index) => !responses[index].ok || !payload.order);
       if (failed) throw new Error(failed.error ?? "İşlem başarısız.");
-      setOrders((current) => current.map((order) => payloads.find((payload) => payload.order?.id === order.id)?.order ?? order));
-      if (status === "completed") {
-        await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`), { method: "DELETE" });
-        setSelectedGroupId(null);
-      } else if (status === "cancelled") {
-        setSelectedGroupId(null);
+      if (groupMutationVersions.current.get(view.group.id) === mutationVersion) {
+        setOrders((current) => current.map((order) => payloads.find((payload) => payload.order?.id === order.id)?.order ?? order));
+        revalidateSnapshot();
+        if (status === "completed") {
+          await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`), { method: "DELETE" });
+          if (groupMutationVersions.current.get(view.group.id) === mutationVersion) setSelectedGroupId(null);
+        } else if (status === "cancelled") {
+          setSelectedGroupId(null);
+        }
       }
     } catch (error) {
-      setOrders(previous);
-      alert(error instanceof Error ? error.message : "İşlem başarısız.");
+      if (groupMutationVersions.current.get(view.group.id) === mutationVersion) {
+        setOrders(previous);
+        alert(error instanceof Error ? error.message : "İşlem başarısız.");
+      }
     } finally {
-      setActionLoading(actionKey, false);
+      if (groupMutationVersions.current.get(view.group.id) === mutationVersion) setActionLoading(actionKey, false);
     }
   };
 
@@ -506,8 +539,10 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
         const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
         if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme alınamadı.");
         setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+        revalidateSnapshot();
       }
       setPaymentRequest(null);
+      revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
       alert(error instanceof Error ? error.message : "Ödeme alınamadı.");
@@ -541,6 +576,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme geri alınamadı.");
       setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+      revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
       alert(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
@@ -564,6 +600,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme geri alınamadı.");
       setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+      revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
       alert(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
@@ -625,6 +662,9 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const addServiceProduct = async (product: Product) => {
     if (!serviceTarget) return;
     const target = serviceTarget;
+    const serviceKey = `${target.table_no}:${product.id}`;
+    const mutationVersion = (serviceMutationVersions.current.get(serviceKey) ?? 0) + 1;
+    serviceMutationVersions.current.set(serviceKey, mutationVersion);
     const item: OrderItem = {
       id: product.id,
       productId: product.id,
@@ -634,7 +674,6 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       category: product.category,
       station: product.station
     };
-    setServiceTarget(null);
     const previous = orders;
     const optimisticId = `optimistic:${Date.now()}`;
     const optimisticItemId = `${item.id}:optimistic:${Date.now()}`;
@@ -656,7 +695,9 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       }
       return current.map((order) => order.id === existing.id ? {
         ...order,
-        items: [...order.items, optimisticItem],
+        items: order.items.some((row) => row.productId === optimisticItem.productId && row.name === optimisticItem.name && row.price === optimisticItem.price && !row.flag)
+          ? order.items.map((row) => row.productId === optimisticItem.productId && row.name === optimisticItem.name && row.price === optimisticItem.price && !row.flag ? { ...row, qty: row.qty + 1 } : row)
+          : [...order.items, optimisticItem],
         total: Number((order.total + item.price).toFixed(2)),
         updated_at: new Date().toISOString()
       } : order);
@@ -669,15 +710,54 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       });
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "Servis eklenemedi.");
-      setOrders((current) => {
-        const withoutOptimistic = current.filter((order) => order.id !== optimisticId);
-        const existingIndex = withoutOptimistic.findIndex((order) => order.id === payload.order!.id);
-        if (existingIndex === -1) return [payload.order!, ...withoutOptimistic];
-        return withoutOptimistic.map((order, index) => index === existingIndex ? payload.order! : order);
-      });
+      if (serviceMutationVersions.current.get(serviceKey) === mutationVersion) revalidateSnapshot();
+    } catch (error) {
+      if (serviceMutationVersions.current.get(serviceKey) === mutationVersion) {
+        setOrders(previous);
+        alert(error instanceof Error ? error.message : "Servis eklenemedi.");
+      }
+    }
+  };
+
+  const deleteOrders = async (targetOrders: Order[]) => {
+    if (!targetOrders.length) return;
+    const previous = orders;
+    const ids = new Set(targetOrders.map((order) => order.id));
+    setOrders((current) => current.filter((order) => !ids.has(order.id)));
+    setSelectedTable(null);
+    setSelectedGroupId(null);
+    setDeletedOrderToast({ orders: targetOrders });
+    try {
+      const responses = await Promise.all(targetOrders.map((order) => fetch(adminApi(`/api/orders/${order.id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "cancelled" })
+      })));
+      if (responses.some((response) => !response.ok)) throw new Error("Sipariş silinemedi.");
+      revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
-      alert(error instanceof Error ? error.message : "Servis eklenemedi.");
+      setDeletedOrderToast(null);
+      alert(error instanceof Error ? error.message : "Sipariş silinemedi.");
+    }
+  };
+
+  const undoDeletedOrders = async () => {
+    const deleted = deletedOrderToast?.orders;
+    if (!deleted?.length) return;
+    setDeletedOrderToast(null);
+    setOrders((current) => [...current, ...deleted.filter((order) => !current.some((row) => row.id === order.id))]);
+    try {
+      const responses = await Promise.all(deleted.map((order) => fetch(adminApi(`/api/orders/${order.id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: order.status })
+      })));
+      if (responses.some((response) => !response.ok)) throw new Error("Sipariş geri alınamadı.");
+      revalidateSnapshot();
+    } catch (error) {
+      setOrders((current) => current.filter((order) => !deleted.some((row) => row.id === order.id)));
+      alert(error instanceof Error ? error.message : "Sipariş geri alınamadı.");
     }
   };
 
@@ -701,31 +781,9 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
     }
   };
 
-  const enableNotifications = async () => {
-    if (typeof Notification === "undefined" || !("serviceWorker" in navigator)) return;
-    const permission = await Notification.requestPermission();
-    setNotificationsEnabled(permission === "granted");
-    if (permission !== "granted") return;
-    const registration = await navigator.serviceWorker.register("/sw.js");
-    const subscription = await registration.pushManager.getSubscription();
-    if (!subscription) return;
-    const json = subscription.toJSON();
-    if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-      await fetch(adminApi("/api/push-subscriptions"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          endpoint: json.endpoint,
-          keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-          userAgent: navigator.userAgent.slice(0, 500)
-        })
-      });
-    }
-  };
-
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = `/${restaurantSlug}/admin/login`;
+    window.location.href = `/${restaurantSlug}/admin`;
   };
 
   return (
@@ -748,17 +806,12 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
             ) : null}
             {role === "admin" ? (
               <>
+                <TabButton active={tab === "kitchen"} onClick={() => setTab("kitchen")} icon={<ChefHat className="h-4 w-4" />} label="Mutfak" />
                 <TabButton active={tab === "settings"} onClick={() => setTab("settings")} icon={<Settings className="h-4 w-4" />} label="Ayarlar" />
                 <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" />
               </>
             ) : null}
-            {role === "admin" ? (
-              <button onClick={enableNotifications} className={cn("flex h-10 items-center gap-2 rounded-full px-4 text-sm font-bold", notificationsEnabled ? "bg-[color:var(--success)]/15 text-[color:var(--success)]" : "bg-primary text-primary-foreground")}>
-                <Bell className="h-4 w-4" />
-                {notificationsEnabled ? "Canlı" : "Bildirim"}
-              </button>
-            ) : null}
-            <a href={`/r/${restaurantSlug}`} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-foreground transition hover:bg-secondary/80">
+            <a href={`/${restaurantSlug}`} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-foreground transition hover:bg-secondary/80">
               Menü
             </a>
             <button onClick={logout} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Çıkış">
@@ -769,15 +822,10 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
         <div className="no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 sm:hidden">
           {role !== "mutfak" && role !== "bar" ? <TabButton active={tab === "orders"} onClick={() => setTab("orders")} icon={<ChefHat className="h-4 w-4" />} label="Siparişler" /> : null}
           {role !== "mutfak" && role !== "bar" ? <TabButton active={tab === "adisyon"} onClick={() => setTab("adisyon")} icon={<BarChart3 className="h-4 w-4" />} label="Adisyon" /> : null}
+          {role === "admin" ? <TabButton active={tab === "kitchen"} onClick={() => setTab("kitchen")} icon={<ChefHat className="h-4 w-4" />} label="Mutfak" /> : null}
           {role === "admin" ? <TabButton active={tab === "settings"} onClick={() => setTab("settings")} icon={<Settings className="h-4 w-4" />} label="Ayarlar" /> : null}
           {role === "admin" ? <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" /> : null}
-          {role === "admin" ? (
-            <button onClick={enableNotifications} className={cn("flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-bold", notificationsEnabled ? "bg-[color:var(--success)]/15 text-[color:var(--success)]" : "bg-primary text-primary-foreground")}>
-              <Bell className="h-4 w-4" />
-              {notificationsEnabled ? "Canlı" : "Bildirimler"}
-            </button>
-          ) : null}
-          <a href={`/r/${restaurantSlug}`} className="flex h-10 shrink-0 items-center rounded-full bg-secondary px-4 text-sm font-bold text-foreground">
+          <a href={`/${restaurantSlug}`} className="flex h-10 shrink-0 items-center rounded-full bg-secondary px-4 text-sm font-bold text-foreground">
             Menü
           </a>
           <button onClick={logout} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary" aria-label="Çıkış">
@@ -854,7 +902,14 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
 
       {tab === "adisyon" ? <RegisterView role={role} restaurantSlug={restaurantSlug} /> : null}
       {tab === "settings" && role === "admin" ? <SettingsView settings={settings} onSettings={setSettings} restaurantSlug={restaurantSlug} initialConfig={initialConfig} /> : null}
-      {tab === "logs" && role === "admin" ? <LogsView /> : null}
+      {tab === "logs" && role === "admin" ? <LogsView restaurantSlug={restaurantSlug} /> : null}
+
+      {deletedOrderToast ? (
+        <div className="fixed bottom-5 right-5 z-[80] flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-sm font-bold shadow-2xl">
+          <span>Sipariş silindi.</span>
+          <button onClick={undoDeletedOrders} className="rounded-xl bg-primary px-3 py-2 text-primary-foreground">Geri al</button>
+        </div>
+      ) : null}
 
       {selectedOrder ? (
         <OrderSheet
@@ -871,6 +926,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
             const target = [...tableOrders].reverse().find((o) => o.payments.length > 0);
             if (target) undoPayment(target.id);
           }}
+          onDelete={() => deleteOrders(orders.filter((o) => o.table_no === selectedOrder.table_no))}
           onItem={mutateItem}
           onAddService={() => openServiceForTable(selectedOrder.table_no)}
           onMove={() => setMoveRequest({ from: selectedOrder.table_no, to: "" })}
@@ -887,6 +943,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
           onStatus={(status) => groupStatus(selectedGroup, status)}
           onPayment={(type) => groupPayment(selectedGroup, type)}
           onUndoPayment={() => undoGroupPayment(selectedGroup)}
+          onDelete={() => deleteOrders(orders.filter((order) => selectedGroup.memberOrderIds.includes(order.id)))}
           onItem={groupItem}
           onAddService={() => openServiceForGroup(selectedGroup)}
           groupId={selectedGroup.group.id}
@@ -908,11 +965,14 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
         <AddServiceModal
           target={serviceTarget}
           products={products}
+          orders={orders}
           categories={adminCategories}
           onClose={() => setServiceTarget(null)}
           onAdd={addServiceProduct}
         />
       ) : null}
+
+      {tab === "kitchen" && role === "admin" ? <main className="mx-auto max-w-6xl px-4 py-5"><StationOrders orders={orders} station="kitchen" loading={loading} onStatus={(id, status) => updateOrder(id, { status })} /></main> : null}
 
       {moveRequest ? (
         <MoveTableModal
@@ -941,10 +1001,19 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
   );
 }
 
+function RefreshIndicator({ visible }: { visible: boolean }) {
+  if (!visible) return null;
+  return (
+    <span className="pointer-events-none absolute right-4 top-4 z-10 inline-flex items-center justify-center rounded-full border border-border bg-card/90 p-1.5 text-muted-foreground shadow-sm" aria-label="Güncelleniyor">
+      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+    </span>
+  );
+}
+
 function StationOrders({ orders, station, loading, onStatus }: { orders: Order[]; station: "kitchen" | "bar"; loading: boolean; onStatus: (id: string, status: OrderStatus) => void }) {
   const title = station === "kitchen" ? "Mutfak Fişleri" : "Bar Fişleri";
   const visibleOrders = station === "kitchen"
-    ? orders.filter((order) => ["new", "approved", "ready"].includes(order.status))
+    ? orders.filter((order) => ["approved", "ready"].includes(order.status))
     : orders;
   return (
     <div className="space-y-4">
@@ -1164,27 +1233,35 @@ function PaymentModal({
 function AddServiceModal({
   target,
   products,
+  orders,
   categories: availableCategories,
   onClose,
   onAdd
 }: {
   target: ServiceTarget;
   products: Product[];
+  orders: Order[];
   categories: RestaurantConfig["categories"];
   onClose: () => void;
   onAdd: (product: Product) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
-  const [addingId, setAddingId] = useState<string | null>(null);
+  const addedQuantities = useMemo(() => {
+    const quantities = new Map<string, number>();
+    for (const order of orders) {
+      if (order.table_no !== target.table_no || !["new", "approved", "ready", "served"].includes(order.status)) continue;
+      for (const item of order.items) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.qty);
+    }
+    return quantities;
+  }, [orders, target.table_no]);
   const normalizedQuery = query.trim().toLocaleLowerCase("tr-TR");
   const visibleProducts = products.filter((product) => {
     if (!normalizedQuery) return true;
     return `${product.name} ${product.description}`.toLocaleLowerCase("tr-TR").includes(normalizedQuery);
   });
 
-  const add = async (product: Product) => {
-    setAddingId(product.id);
-    await onAdd(product);
+  const add = (product: Product) => {
+    void onAdd(product);
   };
 
   return (
@@ -1227,7 +1304,7 @@ function AddServiceModal({
                         <button
                           key={product.id}
                           onClick={() => add(product)}
-                          disabled={unavailable || addingId === product.id}
+                          disabled={unavailable}
                           className={cn(
                             "grid min-h-24 grid-cols-[72px_1fr_auto] gap-3 rounded-2xl border border-border bg-background p-2 text-left transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45",
                             !unavailable && "hover:border-primary/50 hover:bg-primary/5"
@@ -1237,13 +1314,14 @@ function AddServiceModal({
                           <span className="min-w-0 self-center">
                             <span className="block font-bold leading-snug">{product.name}</span>
                             <span className="mt-1 line-clamp-2 block text-xs text-muted-foreground">{product.description}</span>
+                            {addedQuantities.get(product.id) ? <span className="mt-1 block text-xs font-bold text-primary">{addedQuantities.get(product.id)} eklendi</span> : null}
                             {product.stockState === "low" ? <span className="mt-1 inline-flex rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700">Az kaldı</span> : null}
                             {unavailable ? <span className="mt-1 inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">Kapalı</span> : null}
                           </span>
                           <span className="self-center text-right">
                             <span className="block whitespace-nowrap text-sm font-extrabold text-primary">{currency(product.price)}</span>
                             <span className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary">
-                              {addingId === product.id ? <Loader2 className="h-4 w-4 animate-spin text-primary" /> : <Plus className="h-4 w-4" />}
+                              <Plus className="h-4 w-4" />
                             </span>
                           </span>
                         </button>
@@ -1268,6 +1346,7 @@ function OrderSheet({
   onStatus,
   onPayment,
   onUndoPayment,
+  onDelete,
   onItem,
   onAddService,
   onMove,
@@ -1281,6 +1360,7 @@ function OrderSheet({
   onStatus: (status: OrderStatus) => void;
   onPayment: (type: PaymentType) => void;
   onUndoPayment?: () => void;
+  onDelete: () => void;
   onItem: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
   onAddService?: () => void;
   onMove?: () => void;
@@ -1290,6 +1370,8 @@ function OrderSheet({
   const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
   const remaining = Math.max(0, Number((order.total - paid).toFixed(2)));
   const pending = order.pending_additional_items ?? [];
+  const [closeOrderConfirmOpen, setCloseOrderConfirmOpen] = useState(false);
+  const [deleteOrderConfirmOpen, setDeleteOrderConfirmOpen] = useState(false);
 
   const isStatusLoading = groupId 
     ? (loadingActions[`group-status-${groupId}`] ?? false)
@@ -1340,7 +1422,7 @@ function OrderSheet({
 
           <section>
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-muted-foreground">Ürünler</h3>
-            <ItemList items={order.items} orderId={order.id} onItem={onItem} loadingActions={loadingActions} />
+            <ItemList items={order.items} orderId={order.id} onItem={onItem} />
           </section>
 
           <section className="grid gap-2 rounded-2xl bg-secondary/50 p-4 text-sm">
@@ -1367,11 +1449,30 @@ function OrderSheet({
             <ActionButton icon={<Wallet className="h-4 w-4" />} label="Nakit" onClick={() => onPayment("cash")} className="bg-[color:var(--success)] text-[color:var(--success-foreground)]" disabled={remaining <= 0} />
             <ActionButton icon={<CreditCard className="h-4 w-4" />} label="Kart" onClick={() => onPayment("card")} className="bg-primary text-primary-foreground" disabled={remaining <= 0} />
             {order.payments.length > 0 && onUndoPayment ? <ActionButton icon={<Minus className="h-4 w-4" />} label="Son Ödemeyi Geri Al" onClick={onUndoPayment} className="bg-amber-500/15 text-amber-700" loading={isUndoLoading} /> : null}
-            <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => onStatus("completed")} className="bg-secondary text-foreground" loading={isStatusLoading} />
+            <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => remaining > 0 ? setCloseOrderConfirmOpen(true) : onStatus("completed")} className="bg-secondary text-foreground" loading={isStatusLoading} />
+            <ActionButton icon={<Trash2 className="h-4 w-4" />} label="Siparişi Sil" onClick={() => setDeleteOrderConfirmOpen(true)} className="bg-destructive/10 text-destructive" />
             <ActionButton icon={<X className="h-4 w-4" />} label="Geri Dön" onClick={onClose} className="bg-secondary text-foreground" />
           </div>
         </div>
       </article>
+      {closeOrderConfirmOpen ? (
+        <ConfirmModal
+          title="Masa kapanıyor"
+          message="Bu sipariş için henüz ödeme alınmadı. Masayı şimdi kapatmak siparişi iptal edilmiş kabul eder. Devam edilsin mi?"
+          confirmLabel="İptal edilmiş kabul et"
+          onCancel={() => setCloseOrderConfirmOpen(false)}
+          onConfirm={() => { setCloseOrderConfirmOpen(false); onStatus("cancelled"); }}
+        />
+      ) : null}
+      {deleteOrderConfirmOpen ? (
+        <ConfirmModal
+          title="Siparişi sil"
+          message="Bu sipariş masadan kaldırılacak. Devam etmek istiyor musunuz?"
+          confirmLabel="Siparişi Sil"
+          onCancel={() => setDeleteOrderConfirmOpen(false)}
+          onConfirm={() => { setDeleteOrderConfirmOpen(false); onDelete(); }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -1380,14 +1481,12 @@ function ItemList({
   items,
   orderId,
   readonly,
-  onItem,
-  loadingActions
+  onItem
 }: {
   items: OrderItem[];
   orderId?: string;
   readonly?: boolean;
   onItem?: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
-  loadingActions?: Record<string, boolean>;
 }) {
   return (
     <ul className="divide-y divide-border rounded-2xl border border-border bg-background">
@@ -1404,12 +1503,12 @@ function ItemList({
           </div>
           {!readonly && orderId && onItem ? (
             <div className="mt-3 flex flex-wrap gap-2">
-              <SmallButton onClick={() => onItem(orderId, item.id, "dec")} icon={<Minus className="h-3.5 w-3.5" />} label="Azalt" loading={loadingActions?.[`item-mutate-${item.id}-dec`]} />
-              <SmallButton onClick={() => onItem(orderId, item.id, "inc")} icon={<Plus className="h-3.5 w-3.5" />} label="Artır" loading={loadingActions?.[`item-mutate-${item.id}-inc`]} />
-              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "ikram" ? null : "ikram")} label="İkram" loading={loadingActions?.[`item-mutate-${item.id}-flag`]} />
-              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "iptal" ? null : "iptal")} label="İptal" loading={loadingActions?.[`item-mutate-${item.id}-flag`]} />
-              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "zayi" ? null : "zayi")} label="Zayi" loading={loadingActions?.[`item-mutate-${item.id}-flag`]} />
-              <SmallButton onClick={() => onItem(orderId, item.id, "delete")} icon={<Trash2 className="h-3.5 w-3.5" />} label="Sil" danger loading={loadingActions?.[`item-mutate-${item.id}-delete`]} />
+              <SmallButton onClick={() => onItem(orderId, item.id, "dec")} icon={<Minus className="h-3.5 w-3.5" />} label="Azalt" />
+              <SmallButton onClick={() => onItem(orderId, item.id, "inc")} icon={<Plus className="h-3.5 w-3.5" />} label="Artır" />
+              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "ikram" ? null : "ikram")} label="İkram" />
+              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "iptal" ? null : "iptal")} label="İptal" />
+              <SmallButton onClick={() => onItem(orderId, item.id, "flag", item.flag === "zayi" ? null : "zayi")} label="Zayi" />
+              <SmallButton onClick={() => onItem(orderId, item.id, "delete")} icon={<Trash2 className="h-3.5 w-3.5" />} label="Sil" danger />
             </div>
           ) : null}
         </li>
@@ -1479,33 +1578,35 @@ function ConfirmModal({
 function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlug: string }) {
   const [dayOffset, setDayOffset] = useState(0);
   const [reportTab, setReportTab] = useState<"summary" | "expenses" | "orders" | "payments" | "products" | "staff">("summary");
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-  const [closure, setClosure] = useState<{ closed_at: string } | null>(null);
-  const [loading, setLoading] = useState(true);
   const [expenseForm, setExpenseForm] = useState({ category: "Genel", description: "", amount: "", payment_type: "cash" as ExpensePaymentType });
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
   const [exportType, setExportType] = useState<"csv" | "json" | null>(null);
   const range = useMemo(() => todayRangeIstanbul(dayOffset), [dayOffset]);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const [ordersResponse, closureResponse, expensesResponse] = await Promise.all([
-      fetch(`/api/orders?startIso=${encodeURIComponent(range.startIso)}&endIso=${encodeURIComponent(range.endIso)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
-      fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
-      fetch(`/api/expenses?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`)
-    ]);
-    setOrders(((await ordersResponse.json()) as { orders: Order[] }).orders);
-    setClosure(((await closureResponse.json()) as { closure: { closed_at: string } | null }).closure);
-    setExpenses(((await expensesResponse.json()) as { expenses: Expense[] }).expenses);
-    setLoading(false);
-  }, [range.date, range.endIso, range.startIso, restaurantSlug]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const registerQuery = useQuery({
+    queryKey: ["register", restaurantSlug, range.date],
+    queryFn: async () => {
+      const [ordersResponse, closureResponse, expensesResponse] = await Promise.all([
+        fetch(`/api/orders?startIso=${encodeURIComponent(range.startIso)}&endIso=${encodeURIComponent(range.endIso)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
+        fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
+        fetch(`/api/expenses?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`)
+      ]);
+      if (![ordersResponse, closureResponse, expensesResponse].every((response) => response.ok)) throw new Error("Adisyon verileri alınamadı.");
+      const [ordersJson, closureJson, expensesJson] = await Promise.all([
+        ordersResponse.json() as Promise<{ orders: Order[] }>,
+        closureResponse.json() as Promise<{ closure: { closed_at: string } | null }>,
+        expensesResponse.json() as Promise<{ expenses: Expense[] }>
+      ]);
+      return { orders: ordersJson.orders, closure: closureJson.closure, expenses: expensesJson.expenses };
+    }
+  });
+  const orders = registerQuery.data?.orders ?? [];
+  const expenses = registerQuery.data?.expenses ?? [];
+  const closure = registerQuery.data?.closure ?? null;
+  const loading = registerQuery.isPending;
+  const refreshing = registerQuery.isFetching && Boolean(registerQuery.data);
+  const load = registerQuery.refetch;
 
   const closedOrders = orders.filter((order) => order.status === "completed" || order.status === "paid");
   const revenue = closedOrders.reduce((sum, order) => sum + Number(order.total), 0);
@@ -1737,7 +1838,8 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
   };
 
   return (
-    <main className="mx-auto max-w-6xl space-y-5 px-4 py-5">
+    <main className="relative mx-auto max-w-6xl space-y-5 px-4 py-5">
+      <RefreshIndicator visible={loading || refreshing} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <button onClick={() => setDayOffset((value) => value - 1)} className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary">‹</button>
@@ -2010,6 +2112,7 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
   const [totalTables, setTotalTables] = useState(settings.total_tables);
   const [selectedRestaurantSlug, setSelectedRestaurantSlug] = useState(restaurantSlug);
   const [restaurantChoices, setRestaurantChoices] = useState<Array<{ slug: string; name: string }>>([]);
+  const [tableKeys, setTableKeys] = useState<Record<string, string>>({});
   const [restaurantCategories, setRestaurantCategories] = useState(availableCategories);
   const [restaurantForm, setRestaurantForm] = useState<RestaurantForm>(() =>
     restaurantFormFromConfig(initialConfig ?? { restaurant: currentRestaurant, categories: availableCategories })
@@ -2032,23 +2135,50 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
     setLoadingActions((prev) => ({ ...prev, [key]: isLoading }));
   };
 
-  const load = useCallback(async () => {
-    const restaurantParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
-    const selectedParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
-    const [staffResponse, productsResponse, availabilityResponse, restaurantResponse, restaurantsResponse] = await Promise.all([fetch(`/api/staff${selectedParam}`), fetch(`/api/products${selectedParam}`), fetch(`/api/product-availability${selectedParam}`), fetch(`/api/restaurant${restaurantParam}`), fetch("/api/restaurants")]);
-    setStaff(((await staffResponse.json()) as { staff: StaffMember[] }).staff);
-    setProducts(((await productsResponse.json()) as { products: Product[] }).products);
-    const rows = ((await availabilityResponse.json()) as { availability: ProductAvailability[] }).availability;
-    setAvailability(Object.fromEntries(rows.map((row) => [row.product_key, row])));
-    const restaurantConfig = (await restaurantResponse.json()) as RestaurantConfig;
-    setRestaurantForm(restaurantFormFromConfig(restaurantConfig));
-    setRestaurantCategories(restaurantConfig.categories);
-    setRestaurantChoices(((await restaurantsResponse.json()) as { restaurants: Array<{ slug: string; name: string }> }).restaurants);
-  }, [selectedRestaurantSlug]);
+  const settingsQuery = useQuery({
+    queryKey: ["settings-view", selectedRestaurantSlug],
+    queryFn: async () => {
+      const selectedParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
+      const [staffResponse, productsResponse, availabilityResponse, restaurantResponse, restaurantsResponse, tableKeysResponse] = await Promise.all([
+        fetch(`/api/staff${selectedParam}`),
+        fetch(`/api/products${selectedParam}`),
+        fetch(`/api/product-availability${selectedParam}`),
+        fetch(`/api/restaurant${selectedParam}`),
+        fetch("/api/restaurants"),
+        fetch(`/api/table-keys${selectedParam}`)
+      ]);
+      if (![staffResponse, productsResponse, availabilityResponse, restaurantResponse, restaurantsResponse, tableKeysResponse].every((response) => response.ok)) throw new Error("Ayar verileri alınamadı.");
+      const [staffJson, productsJson, availabilityJson, restaurantConfig, restaurantsJson, tableKeysJson] = await Promise.all([
+        staffResponse.json() as Promise<{ staff: StaffMember[] }>,
+        productsResponse.json() as Promise<{ products: Product[] }>,
+        availabilityResponse.json() as Promise<{ availability: ProductAvailability[] }>,
+        restaurantResponse.json() as Promise<RestaurantConfig>,
+        restaurantsResponse.json() as Promise<{ restaurants: Array<{ slug: string; name: string }> }>,
+        tableKeysResponse.json() as Promise<{ keys: Record<string, string> }>
+      ]);
+      return {
+        staff: staffJson.staff,
+        products: productsJson.products,
+        availability: Object.fromEntries(availabilityJson.availability.map((row) => [row.product_key, row])),
+        restaurantConfig,
+        restaurantChoices: restaurantsJson.restaurants,
+        tableKeys: tableKeysJson.keys
+      };
+    }
+  });
+  const settingsData = settingsQuery.data;
+  const load = settingsQuery.refetch;
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!settingsData) return;
+    setStaff(settingsData.staff);
+    setProducts(settingsData.products);
+    setAvailability(settingsData.availability);
+    setRestaurantForm(restaurantFormFromConfig(settingsData.restaurantConfig));
+    setRestaurantCategories(settingsData.restaurantConfig.categories);
+    setRestaurantChoices(settingsData.restaurantChoices);
+    setTableKeys(settingsData.tableKeys);
+  }, [settingsData]);
 
   const saveTables = async () => {
     setActionLoading("save-tables", true);
@@ -2061,6 +2191,20 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
       onSettings(((await response.json()) as { settings: { total_tables: number } }).settings);
     } finally {
       setActionLoading("save-tables", false);
+    }
+  };
+
+  const saveTableKeys = async () => {
+    setActionLoading("save-table-keys", true);
+    try {
+      const response = await fetch("/api/table-keys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ restaurantSlug: selectedRestaurantSlug, keys: tableKeys })
+      });
+      if (response.ok) setTableKeys(((await response.json()) as { keys: Record<string, string> }).keys);
+    } finally {
+      setActionLoading("save-table-keys", false);
     }
   };
 
@@ -2106,6 +2250,9 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
           phone: restaurantForm.phone,
           landingHeading: restaurantForm.landingHeading,
           metaDescription: restaurantForm.metaDescription,
+          orderingEnabled: restaurantForm.orderingEnabled,
+          secureOrdering: restaurantForm.secureOrdering,
+          tableTokenDurationMinutes: Number(restaurantForm.tableTokenDurationMinutes),
           hero: {
             eyebrow: restaurantForm.hero.eyebrow,
             footer: restaurantForm.hero.footer,
@@ -2284,7 +2431,8 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
   };
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-5">
+    <main className="relative mx-auto max-w-6xl space-y-6 px-4 py-5">
+      <RefreshIndicator visible={settingsQuery.isFetching && Boolean(settingsQuery.data)} />
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-xl font-bold">Restoran Ayarları</h2>
         <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -2334,6 +2482,24 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Meta Açıklama</span>
             <input value={restaurantForm.metaDescription} onChange={(event) => setRestaurantForm((value) => ({ ...value, metaDescription: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
           </label>
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-3 md:col-span-2">
+            <span>
+              <span className="block text-sm font-bold">Masada Sipariş</span>
+              <span className="block text-xs text-muted-foreground">Kapalı olduğunda müşterilerin + Ekle düğmeleri görünmez.</span>
+            </span>
+            <input type="checkbox" checked={restaurantForm.orderingEnabled} onChange={(event) => setRestaurantForm((value) => ({ ...value, orderingEnabled: event.target.checked }))} className="h-5 w-5 accent-primary" />
+          </label>
+          <label className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background px-3 py-3 md:col-span-2">
+            <span>
+              <span className="block text-sm font-bold">Güvenli Sipariş</span>
+              <span className="block text-xs text-muted-foreground">Açıkken yalnızca doğru masanın QR/NFC kodunu okutanlar sipariş verebilir.</span>
+            </span>
+            <input type="checkbox" checked={restaurantForm.secureOrdering} onChange={(event) => setRestaurantForm((value) => ({ ...value, secureOrdering: event.target.checked }))} className="h-5 w-5 accent-primary" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">QR Oturum Süresi (dakika)</span>
+            <input type="number" min={5} max={1440} value={restaurantForm.tableTokenDurationMinutes} onChange={(event) => setRestaurantForm((value) => ({ ...value, tableTokenDurationMinutes: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3 font-bold" />
+          </label>
         </div>
         <div className="mt-4 grid gap-3">
           <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Hero Butonları</h3>
@@ -2375,6 +2541,26 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
             {loadingActions["save-tables"] ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Kaydet
           </button>
+        </div>
+      </section>
+
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold">Masa QR/NFC Anahtarları</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Her masa için kullanılan anahtarı görüntüleyin veya değiştirin.</p>
+          </div>
+          <button onClick={saveTableKeys} disabled={loadingActions["save-table-keys"]} className="h-10 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-40">
+            {loadingActions["save-table-keys"] ? <Loader2 className="h-4 w-4 animate-spin" /> : "Anahtarları Kaydet"}
+          </button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {Object.entries(tableKeys).map(([table, key]) => (
+            <label key={table} className="grid gap-1">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Masa {table}</span>
+              <input value={key} onChange={(event) => setTableKeys((value) => ({ ...value, [table]: event.target.value }))} className="h-10 rounded-xl border border-border bg-background px-3 font-mono text-xs" />
+            </label>
+          ))}
         </div>
       </section>
 
@@ -2684,13 +2870,19 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
   );
 }
 
-function LogsView() {
-  const [logs, setLogs] = useState<OperationLog[]>([]);
-  useEffect(() => {
-    fetch("/api/logs").then((response) => response.json()).then((json: { logs: OperationLog[] }) => setLogs(json.logs));
-  }, []);
+function LogsView({ restaurantSlug }: { restaurantSlug: string }) {
+  const logsQuery = useQuery({
+    queryKey: ["logs", restaurantSlug],
+    queryFn: async () => {
+      const response = await fetch(`/api/logs?restaurant=${encodeURIComponent(restaurantSlug)}`);
+      if (!response.ok) throw new Error("İşlem geçmişi alınamadı.");
+      return (await response.json()) as { logs: OperationLog[] };
+    }
+  });
+  const logs = logsQuery.data?.logs ?? [];
   return (
-    <main className="mx-auto max-w-3xl px-4 py-5">
+    <main className="relative mx-auto max-w-3xl px-4 py-5">
+      <RefreshIndicator visible={logsQuery.isFetching && Boolean(logsQuery.data)} />
       <h2 className="mb-4 font-display text-2xl font-bold uppercase tracking-wider text-primary">İşlem Geçmişi</h2>
       <ul className="divide-y divide-border rounded-2xl border border-border bg-card">
         {logs.map((log) => (

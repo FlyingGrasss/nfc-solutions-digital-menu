@@ -1,6 +1,6 @@
 import "dotenv/config";
 import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
+dotenv.config({ path: ".env.local", override: true });
 
 import { del, list } from "@vercel/blob";
 import { Pool } from "pg";
@@ -9,6 +9,16 @@ import { PrismaClient } from "@prisma/client";
 
 const pool = new Pool({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+
+function slugify(value) {
+  return String(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/ı/g, "i")
+    .toLocaleLowerCase("tr-TR")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
 
 async function listByPath(prefix) {
   const rows = new Map();
@@ -37,17 +47,17 @@ async function updateCategories(slug, pathForCategory) {
 }
 
 async function main() {
-  const sushiCategoryBlobs = await listByPath("restaurants/sushi-city/categories-v2/");
-  const pizzaCategoryBlobs = await listByPath("restaurants/pizzavenedik/categories/");
-  const sushiProductBlobs = await listByPath("restaurants/sushi-city/products-v3/");
+  const sushiCategoryBlobs = await listByPath("restaurants/sushi-city/categories-v6/");
+  const pizzaCategoryBlobs = await listByPath("restaurants/pizzavenedik/categories-v3/");
+  const sushiProductBlobs = await listByPath("restaurants/sushi-city/products-v6/");
   const pizzaProductBlobs = await listByPath("restaurants/pizzavenedik/products/");
 
   const sushiCategoryUpdates = await updateCategories("sushi-city", (row) =>
-    sushiCategoryBlobs.get(`restaurants/sushi-city/categories-v2/${row.category_id}.jpg`)
+    sushiCategoryBlobs.get(`restaurants/sushi-city/categories-v6/${row.category_id}.jpg`)
   );
 
-  const pizzaCategoryUpdates = await updateCategories("pizzavenedik", (row) =>
-    pizzaCategoryBlobs.get(`restaurants/pizzavenedik/categories/${row.category_id}.jpg`)
+  const pizzaCategoryUpdates = await updateCategories("pizzeria-venedik", (row) =>
+    pizzaCategoryBlobs.get(`restaurants/pizzavenedik/categories-v3/${slugify(row.category_id)}.jpg`)
   );
 
   const sushi = await prisma.restaurant.findUnique({ where: { slug: "sushi-city" } });
@@ -55,14 +65,14 @@ async function main() {
   if (sushi) {
     const products = await prisma.product.findMany({ where: { restaurant_id: sushi.id } });
     for (const product of products) {
-      const image_url = sushiProductBlobs.get(`restaurants/sushi-city/products-v3/${product.id}.jpg`);
+      const image_url = sushiProductBlobs.get(`restaurants/sushi-city/products-v6/${product.id}.jpg`);
       if (!image_url || image_url === product.image_url) continue;
       await prisma.product.update({ where: { id: product.id }, data: { image_url } });
       sushiProductUpdates += 1;
     }
   }
 
-  const pizza = await prisma.restaurant.findUnique({ where: { slug: "pizzavenedik" } });
+  const pizza = await prisma.restaurant.findUnique({ where: { slug: "pizzeria-venedik" } });
   let pizzaProductUpdates = 0;
   if (pizza) {
     const products = await prisma.product.findMany({ where: { restaurant_id: pizza.id } });

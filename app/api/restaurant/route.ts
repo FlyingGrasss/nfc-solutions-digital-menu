@@ -18,6 +18,9 @@ export async function PATCH(request: NextRequest) {
     phone?: string;
     landingHeading?: string;
     metaDescription?: string;
+    orderingEnabled?: boolean;
+    secureOrdering?: boolean;
+    tableTokenDurationMinutes?: number;
     hero?: RestaurantPublic["hero"];
   };
   const config = await updateRestaurantProfile(body, restaurant);

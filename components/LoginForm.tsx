@@ -7,7 +7,7 @@ import { useState } from "react";
 import { restaurant } from "@/lib/menu-data";
 import type { RestaurantConfig } from "@/lib/types";
 
-export function LoginForm({ restaurantSlug, config }: { restaurantSlug?: string; config?: RestaurantConfig }) {
+export function LoginForm({ restaurantSlug, config, nextPath }: { restaurantSlug?: string; config?: RestaurantConfig; nextPath?: string }) {
   const searchParams = useSearchParams();
   const loginRestaurant = config?.restaurant ?? restaurant;
   const [name, setName] = useState("Admin");
@@ -22,7 +22,7 @@ export function LoginForm({ restaurantSlug, config }: { restaurantSlug?: string;
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, password, restaurantSlug, next: searchParams.get("next") })
+      body: JSON.stringify({ name, password, restaurantSlug, next: nextPath ?? searchParams.get("next") })
     });
     const json = (await response.json().catch(() => ({}))) as { error?: string; next?: string };
     setLoading(false);
@@ -30,7 +30,7 @@ export function LoginForm({ restaurantSlug, config }: { restaurantSlug?: string;
       setError(json.error ?? "Giriş başarısız.");
       return;
     }
-    window.location.href = json.next ?? (restaurantSlug ? `/${restaurantSlug}/admin` : "/admin");
+    window.location.href = json.next ?? (restaurantSlug ? `/${restaurantSlug}/admin` : "/");
   };
 
   return (

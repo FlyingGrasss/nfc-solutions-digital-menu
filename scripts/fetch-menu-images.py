@@ -45,14 +45,14 @@ BLOCKED_TEXT = (
     "porn", "adult", "xxx", "onlyfans", "casino", "betting", "racing game", "video game",
     "wallpaper", "logo", "clipart", "drawing", "cartoon", "trendyol", "hepsiburada",
     "amazon", "knorr", "instant soup", "powder", "watermark", "watermarked",
-    "stock photo", "royalty free", "vector", "illustration",
+    "stock photo", "royalty free", "vector", "illustration", "stockcake", "mockup", "copyright",
 )
 BLOCKED_DOMAINS = (
     "alamy.", "shutterstock.", "dreamstime.", "vecteezy.", "istockphoto.", "gettyimages.",
     "depositphotos.", "123rf.", "stock.adobe.", "adobe.com/stock", "freepik.", "pngtree.",
     "canva.", "bigstockphoto.", "agefotostock.", "yayimages.", "colourbox.", "pixta.",
     "mostphotos.", "featurepics.", "canstockphoto.", "envato.", "elements.envato.",
-    "creativemarket.", "vectorstock.", "alamyimages.",
+    "creativemarket.", "vectorstock.", "alamyimages.", "stockcake.", "mockups-design-com.",
 )
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -82,10 +82,10 @@ EXACT_QUERIES = {
     "tuborg-100-malt": "lager beer glass",
     "sinirsiz-sushi-1-kisi": "assorted sushi platter japanese restaurant food",
     "cocuk-sinirsiz": "kids sushi platter japanese restaurant food",
-    "acili-eksili-corba": "hot and sour soup asian restaurant food",
+    "acili-eksili-corba": "hot and sour soup in a white bowl asian restaurant food no text",
     "sebzeli-ramen-corba": "vegetable ramen soup japanese restaurant food",
     "tavuk-etli-ramen-corba": "chicken ramen soup japanese restaurant food",
-    "dana-etli-ramen-corba": "beef ramen soup japanese restaurant food",
+    "dana-etli-ramen-corba": "beef ramen bowl japanese restaurant food no text",
     "karidesli-ramen-corba": "shrimp ramen soup japanese restaurant food",
     "wonton-corba": "wonton soup asian restaurant food",
     "misirli-tavuk-corba": "chicken corn soup asian restaurant food",
@@ -128,8 +128,8 @@ EXACT_QUERIES = {
     "karisik-pilav": "mixed fried rice asian restaurant food",
     "sade-noodle": "plain stir fried noodles asian restaurant food",
     "sebzeli-noodle": "vegetable noodles asian restaurant food",
-    "dana-etli-noodle": "beef noodles asian restaurant food",
-    "tavuklu-noodle": "chicken noodles asian restaurant food",
+    "dana-etli-noodle": "beef chow mein noodles bowl asian restaurant food no text",
+    "tavuklu-noodle": "chicken chow mein noodles bowl asian restaurant food no text",
     "karidesli-noodle": "shrimp noodles asian restaurant food",
     "singapur-noodle": "singapore noodles asian restaurant food",
     "karisik-noodle": "mixed noodles asian restaurant food",
@@ -137,7 +137,7 @@ EXACT_QUERIES = {
     "kizarmis-balli-ananas": "fried pineapple dessert asian restaurant",
     "kizarmis-balli-muz": "fried banana dessert asian restaurant",
     "kizarmis-balli-elma": "fried apple dessert asian restaurant",
-    "kucuk-su": "500ml water bottle isolated",
+    "kucuk-su": "small clear mineral water bottle restaurant table no label",
     "buyuk-su": "large bottled water 1.5 liter restaurant",
     "soda": "sparkling mineral water bottle restaurant",
     "ayran": "ayran drink glass turkish restaurant",
@@ -154,23 +154,30 @@ EXACT_QUERIES = {
     "bira": "beer glass bottle restaurant",
     "cola-2-5-lt": "coca cola 2.5 liter bottle",
     "sake-sandvic-4-pcs": "salmon sushi sandwich 4 pieces japanese food",
-    "ekstra-soya-sosu": "soy sauce small bowl sushi restaurant",
+    "ekstra-soya-sosu": "soy sauce dish with sushi chopsticks restaurant table",
     "ekstra-vasabi": "wasabi paste sushi restaurant",
     "ekstra-zencefil": "pickled ginger sushi restaurant",
     "raki-duble": "raki glass turkish drink",
-    "ekstra-corba": "asian soup bowl restaurant",
+    "ekstra-corba": "small hot and sour soup bowl asian restaurant food no text",
     "ekstra-tatli-eksi-tavuk": "sweet and sour chicken chinese restaurant food",
     "ekstra-noodle": "stir fried noodles asian restaurant food",
     "ekstra-cips": "shrimp chips prawn crackers asian food",
     "ekstra-kizarmis-roll": "fried sushi roll japanese restaurant",
     "ekstra-roll-tabagi": "assorted sushi rolls platter japanese restaurant",
     "ekstra-maki": "maki sushi rolls japanese restaurant",
-    "ekstra-nigiri": "nigiri sushi japanese restaurant",
+    "ekstra-nigiri": "single assorted nigiri sushi pieces japanese restaurant food",
+    "tobiko-gunkan": "tobiko gunkan sushi orange roe japanese restaurant food no text",
+    "sesame-roll": "sesame sushi roll japanese restaurant food no text",
+    "philadelphia-roll": "philadelphia salmon cream cheese sushi roll restaurant food no text",
+    "ebi-mango-roll": "ebi mango sushi roll japanese restaurant food no text",
+    "magic-roll": "magic sushi roll japanese restaurant food no text",
+    "13-parca-lux-nigiri-set": "13 piece luxury nigiri sushi set restaurant food no text",
+    "10-parca-sushi-set": "10 piece assorted sushi set restaurant food no text",
 }
 
 CATEGORY_QUERIES = {
     "kampanyali-menuler": "assorted sushi platter japanese restaurant",
-    "corbalar": "asian soup bowl restaurant",
+    "corbalar": "assorted chinese japanese soup bowls restaurant food no text",
     "baslangiclar": "asian appetizers restaurant food",
     "ana-yemekler": "asian main course restaurant food",
     "ozel-yem-chef-special": "chef special asian restaurant food",
@@ -178,19 +185,35 @@ CATEGORY_QUERIES = {
     "noodle": "asian noodles restaurant food",
     "tatlilar": "asian dessert restaurant food",
     "sashimi": "sashimi platter japanese restaurant",
-    "nigiri": "nigiri sushi japanese restaurant",
+    "nigiri": "assorted nigiri sushi platter japanese restaurant food no text",
     "maki-roller": "maki sushi rolls japanese restaurant",
     "kizarmis-roller": "fried tempura sushi roll japanese restaurant",
     "klasik-roller": "classic sushi rolls japanese restaurant",
     "ozel-roller": "special sushi rolls japanese restaurant",
     "sushi-set-menuler": "sushi set platter japanese restaurant",
     "icecekler": "colorful drinks glasses restaurant table",
-    "yemek-menuleri": "assorted sushi bento menu japanese restaurant",
-    "ekstralar": "soy sauce wasabi ginger sushi condiments",
+    "yemek-menuleri": "japanese bento lunch menu restaurant food no text",
+    "ekstralar": "soy sauce wasabi ginger sushi condiments restaurant table no text",
+}
+
+MENU_QUERIES = {
+    "mix-menu-1": "salmon sushi bento box japanese restaurant food photography no text",
+    "mix-menu-2": "tuna sushi bento box japanese restaurant food photography no text",
+    "mix-menu-3": "shrimp sushi bento box japanese restaurant food photography no text",
+    "mix-menu-4": "vegetable sushi bento box japanese restaurant food photography no text",
+    "mix-menu-5": "sashimi and sushi bento box japanese restaurant food photography no text",
+    "mix-menu-6": "tempura and sushi bento box japanese restaurant food photography no text",
+    "ogle-et-menu": "beef teriyaki bento box japanese restaurant food photography no text",
+    "ogle-tavuk-menu": "chicken teriyaki bento box japanese restaurant food photography no text",
+    "ogle-noodle-menu": "yakisoba noodle bento box japanese restaurant food photography no text",
+    "sesame-roll": "sesame coated sushi roll japanese restaurant food no text",
+    "ekstra-soya-sosu": "soy sauce sushi restaurant food small dish no text",
 }
 
 
 def query_for(name: str, category: str, item_id: str, kind: str) -> str:
+    if item_id in MENU_QUERIES:
+        return MENU_QUERIES[item_id]
     if kind == "category":
         return CATEGORY_QUERIES.get(item_id, f"{name} restaurant food")
     if item_id in EXACT_QUERIES:
@@ -202,7 +225,7 @@ def query_for(name: str, category: str, item_id: str, kind: str) -> str:
     if "roll" in lowered:
         return f"{cleaned} sushi roll japanese restaurant food"
     if lowered.startswith("mix-menu") or "menu" in lowered:
-        return "assorted sushi platter japanese restaurant food"
+        return f"{cleaned} sushi bento box japanese restaurant food"
     return f"{cleaned} {category} asian restaurant food"
 
 
@@ -351,6 +374,8 @@ def get_google_candidates(driver: webdriver.Chrome, query: str, max_candidates: 
 
 
 def get_bing_candidates(driver: webdriver.Chrome, query: str, max_candidates: int) -> list[dict[str, str]]:
+    # Keep Bing's query identical to the proven original fetcher. Its image
+    # ranking is better with the natural phrase than with many negative terms.
     url = f"https://www.bing.com/images/search?q={quote_plus(query)}&form=HDRSC3&first=1"
     driver.get(url)
     time.sleep(2)
@@ -456,6 +481,16 @@ def main() -> None:
     if args.limit:
         items = items[:args.limit]
 
+    if args.overwrite:
+        for item in items:
+            manifest.pop((output_dir / item["filename"]).relative_to(ROOT).as_posix(), None)
+
+    used_images = {
+        str(value.get("image"))
+        for value in manifest.values()
+        if isinstance(value, dict) and value.get("image")
+    }
+
     print("Starting browser...")
     driver = make_driver()
     ocr_engine = None if args.allow_visible_text else RapidOCR()
@@ -472,6 +507,9 @@ def main() -> None:
             candidates = sorted(get_candidates(driver, query, args.max_candidates, args.provider), key=lambda c: candidate_score(c, query), reverse=True)
             ok = False
             for candidate in candidates:
+                candidate_image = candidate.get("murl", "") or candidate.get("turl", "")
+                if candidate_image in used_images:
+                    continue
                 score = candidate_score(candidate, query)
                 if score < args.min_score:
                     continue
@@ -484,6 +522,7 @@ def main() -> None:
                         "image": candidate.get("murl", "") or candidate.get("turl", ""),
                         "provider": candidate.get("provider", args.provider),
                     }
+                    used_images.add(candidate_image)
                     manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
                     print(f"  OK Saved ({os.path.getsize(dest)//1024}KB) score={score} title={candidate.get('title', '')[:90]}")
                     saved += 1

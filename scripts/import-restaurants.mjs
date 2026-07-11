@@ -1,6 +1,6 @@
 import "dotenv/config";
 import dotenv from "dotenv";
-dotenv.config({ path: ".env.local" });
+dotenv.config({ path: ".env.local", override: true });
 
 import fs from "node:fs";
 import path from "node:path";
@@ -45,7 +45,8 @@ function resolvePublicFile(publicPath) {
 }
 
 async function uploadPublicAsset(publicPath, blobPath) {
-  if (!publicPath || publicPath.startsWith("http")) return publicPath || "";
+  if (!publicPath) return undefined;
+  if (publicPath.startsWith("http")) return publicPath;
   const file = resolvePublicFile(publicPath);
   if (!file) return undefined;
   const key = `${publicPath}:${blobPath}`;
@@ -63,7 +64,7 @@ async function uploadPublicAsset(publicPath, blobPath) {
 function loadPizza() {
   const data = JSON.parse(fs.readFileSync(path.join(root, "business.json"), "utf8"));
   return {
-    slug: "pizzavenedik",
+    slug: "pizzeria-venedik",
     restaurant: {
       name: data.restaurant.name,
       logo: data.restaurant.logo,
@@ -115,7 +116,7 @@ function localSushiImage(name, kind = "product", manifest = {}) {
   const filename = `${kind === "category" ? "cat-" : ""}${slugify(cleanName(name))}.jpg`;
   const publicPath = `/assets/sushi-city/${filename}`;
   const manifestKey = `public${publicPath}`;
-  return resolvePublicFile(publicPath) && manifest[manifestKey] ? publicPath : "/sushi-city-logo-correct.png";
+  return resolvePublicFile(publicPath) && manifest[manifestKey] ? publicPath : "";
 }
 
 function sushiDrinkSubcategory(name) {
@@ -161,7 +162,7 @@ function estimateNutrition(product, categoryId) {
   if (/balik|fish/.test(name)) return n(520, 34, 24, 34, 3);
   if (/ordek|duck/.test(name)) return n(760, 42, 46, 34, 2);
   if (/tatli|dondurma|ananas|muz|elma|dessert/.test(name)) return n(430, 6, 16, 68, 3);
-  if (/ekstra|sos|vasabi|zencefil/.test(name)) return n(price > 0 ? 40 : 0, 1, 0, 8, 1);
+  if (/ekstra|sos|vasabi|zencefil/.test(name)) return n(40, 1, 0, 8, 1);
   return n(480, 22, 18, 56, 3);
 }
 
@@ -217,7 +218,7 @@ function loadSushi() {
     slug: "sushi-city",
     restaurant: {
       name: "Sushi City",
-      logo: "/sushi-city-logo-correct.png",
+      logo: "",
       logoAlt: "Sushi City logosu",
       heroVideo: "",
       phone: "",
@@ -273,6 +274,9 @@ async function seedRestaurant(menu) {
       admin_title: menu.restaurant.adminTitle,
       meta_description: menu.restaurant.metaDescription,
       is_default: menu.restaurant.isDefault,
+      ordering_enabled: true,
+      secure_ordering: true,
+      table_token_duration_minutes: 60,
     },
     update: {
       name: menu.restaurant.name,
@@ -286,6 +290,9 @@ async function seedRestaurant(menu) {
       admin_title: menu.restaurant.adminTitle,
       meta_description: menu.restaurant.metaDescription,
       is_default: menu.restaurant.isDefault,
+      ordering_enabled: existingRestaurant?.ordering_enabled ?? true,
+      secure_ordering: existingRestaurant?.secure_ordering ?? true,
+      table_token_duration_minutes: existingRestaurant?.table_token_duration_minutes ?? 60,
     },
   });
 

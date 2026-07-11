@@ -50,6 +50,9 @@ export interface RestaurantPublic {
     admin: string;
   };
   metaDescription: string;
+  orderingEnabled: boolean;
+  secureOrdering: boolean;
+  tableTokenDurationMinutes: number;
   tables: string[];
 }
 

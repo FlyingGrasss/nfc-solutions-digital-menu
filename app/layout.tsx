@@ -22,9 +22,31 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: "Dijital Menü",
-  description: "Restoranınızı seçerek dijital menüye devam edin.",
-  applicationName: "Dijital Menü",
+  title: {
+    default: "nfcturkey",
+    template: "%s | nfcturkey"
+  },
+  description: "Restoranlar için hızlı, temassız dijital menü ve sipariş sistemi.",
+  applicationName: "nfcturkey",
+  category: "food",
+  icons: {
+    icon: [{ url: "/favicon.ico", type: "image/x-icon" }],
+    shortcut: ["/favicon.ico"],
+    apple: [{ url: "/nfcturkey-logo.svg", type: "image/svg+xml" }]
+  },
+  openGraph: {
+    type: "website",
+    siteName: "nfcturkey",
+    title: "nfcturkey",
+    description: "Restoranlar için hızlı, temassız dijital menü ve sipariş sistemi.",
+    images: [{ url: "/nfcturkey-logo.svg", alt: "nfcturkey" }]
+  },
+  twitter: {
+    card: "summary",
+    title: "nfcturkey",
+    description: "Restoranlar için hızlı, temassız dijital menü ve sipariş sistemi.",
+    images: ["/nfcturkey-logo.svg"]
+  },
   robots: {
     index: true,
     follow: true

@@ -22,7 +22,7 @@ try {
       currentSlug = row.slug;
       console.log(`${row.name} (${row.slug})`);
     }
-    console.log(`${row.table_no}: ${baseUrl}/r/${encodeURIComponent(row.slug)}/qr/${encodeURIComponent(row.table_no)}?k=${encodeURIComponent(row.secret_key)}`);
+    console.log(`${row.table_no}: ${baseUrl}/${encodeURIComponent(row.slug)}/qr/${encodeURIComponent(row.table_no)}?k=${encodeURIComponent(row.secret_key)}`);
   }
 } finally {
   await pool.end();

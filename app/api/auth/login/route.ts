@@ -9,6 +9,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Ad ve şifre gerekli." }, { status: 400 });
   }
   const restaurantSlug = body.restaurantSlug?.trim().toLocaleLowerCase("tr-TR");
+  if (!restaurantSlug) {
+    return NextResponse.json({ error: "Restoran bilgisi gerekli." }, { status: 400 });
+  }
   const staff = await listStaff(undefined, restaurantSlug);
   const member = staff.find((row) => row.name.toLocaleLowerCase("tr-TR") === name.toLocaleLowerCase("tr-TR"));
   if (!member) {
@@ -19,7 +22,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Giriş bilgileri hatalı." }, { status: 401 });
   }
 
-  const resolvedSlug = restaurantSlug || "pizzavenedik";
+  const resolvedSlug = restaurantSlug;
   const token = createSessionToken({ id: member.id, name: member.name, role: member.role, restaurantSlug: resolvedSlug });
   const fallback = member.role === "admin" ? `/${resolvedSlug}/admin` : `/${resolvedSlug}/staff/${member.role}`;
   const next = body.next?.startsWith("/") ? body.next : fallback;

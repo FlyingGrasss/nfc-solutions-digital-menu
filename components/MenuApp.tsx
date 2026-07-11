@@ -8,10 +8,20 @@ import {
   products as defaultProducts,
   restaurant as fallbackRestaurant,
 } from "@/lib/menu-data";
-import type { OptionGroup, Order, OrderItem, Product, RestaurantConfig } from "@/lib/types";
+import type { OptionGroup, Order, OrderItem, OrderStatus, Product, RestaurantConfig } from "@/lib/types";
 import { cn, currency, isAvailabilityDisabled } from "@/lib/utils";
 
 type CartItem = OrderItem & { key: string };
+
+const activeOrderStatusLabels: Record<OrderStatus, string> = {
+  new: "Onay Bekliyor",
+  approved: "Hazırlanıyor",
+  ready: "Mutfakta Hazır",
+  served: "Servis Edildi",
+  paid: "Ödendi",
+  completed: "Tamamlandı",
+  cancelled: "İptal Edildi"
+};
 
 export function MenuApp({
   initialTable,
@@ -36,7 +46,7 @@ export function MenuApp({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [manualTable, setManualTable] = useState("");
   const [confirmedManualTable, setConfirmedManualTable] = useState("");
-  const [queryCanOrder, setQueryCanOrder] = useState(false);
+  const [tableAuthorized, setTableAuthorized] = useState(false);
   const [drawer, setDrawer] = useState<"closed" | "review" | "success">("closed");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -50,14 +60,13 @@ export function MenuApp({
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const tableNo = initialTable ?? confirmedManualTable;
-  const canSubmitOrder = canOrder || queryCanOrder;
+  const canSubmitOrder = restaurant.orderingEnabled && (canOrder || (!restaurant.secureOrdering && Boolean(tableNo)) || tableAuthorized);
 
   useEffect(() => {
     if (initialTable || typeof window === "undefined") return;
     const table = new URLSearchParams(window.location.search).get("table")?.trim();
     if (!table) return;
     setConfirmedManualTable(table);
-    setQueryCanOrder(true);
   }, [initialTable]);
 
   useEffect(() => {
@@ -113,6 +122,22 @@ export function MenuApp({
       .catch(() => undefined);
     return () => { cancelled = true; };
   }, [restaurantSlug]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!tableNo || !restaurant.secureOrdering) {
+      setTableAuthorized(!restaurant.secureOrdering && Boolean(tableNo));
+      return () => { cancelled = true; };
+    }
+    setTableAuthorized(false);
+    const params = new URLSearchParams({ table: tableNo });
+    if (restaurantSlug) params.set("restaurant", restaurantSlug);
+    fetch(`/api/table-session?${params.toString()}`)
+      .then((response) => response.json() as Promise<{ authorized?: boolean }>)
+      .then((json) => { if (!cancelled) setTableAuthorized(Boolean(json.authorized)); })
+      .catch(() => { if (!cancelled) setTableAuthorized(false); });
+    return () => { cancelled = true; };
+  }, [restaurant.secureOrdering, restaurantSlug, tableNo]);
 
   // Fetch products from DB (live stock/availability)
   useEffect(() => {
@@ -570,6 +595,8 @@ export function MenuApp({
                                       key={product.id}
                                       product={product}
                                       compact
+                                      darkTheme={category.dark}
+                                      orderEnabled={restaurant.orderingEnabled}
                                       cartQuantity={cart
                                         .filter(
                                           (item) => item.productId === product.id,
@@ -589,6 +616,8 @@ export function MenuApp({
                           key={product.id}
                           product={product}
                           compact={false}
+                          darkTheme={false}
+                          orderEnabled={restaurant.orderingEnabled}
                           cartQuantity={cart
                             .filter((item) => item.productId === product.id)
                             .reduce((sum, item) => sum + item.qty, 0)}
@@ -608,7 +637,7 @@ export function MenuApp({
       </main>
 
       {/* Fixed bottom area: active orders bar + cart FAB */}
-      <div className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-4 pt-2">
+      {(placedOrders.length > 0 || cartCount > 0) ? <div className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 bg-gradient-to-t from-background via-background to-background/80 px-4 pb-4 pt-2">
         {/* Active orders mini-bar */}
         {placedOrders.length > 0 && (
           <div className="mx-auto w-full max-w-5xl overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-soft)]">
@@ -629,8 +658,13 @@ export function MenuApp({
             </button>
             {activeOrdersExpanded && (
               <div className="border-t border-border px-4 pb-3 pt-2 space-y-1.5">
-                {placedOrders.flatMap((order) =>
-                  order.items.map((item, i) => {
+                {placedOrders.map((order) => (
+                  <div key={order.id} className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 px-1 text-xs font-bold">
+                      <span>Sipariş durumu</span>
+                      <span className="rounded-full bg-primary/10 px-2 py-1 text-primary">{activeOrderStatusLabels[order.status]}</span>
+                    </div>
+                    {order.items.map((item, i) => {
                     const product = menuProducts.find((p) => p.id === item.productId);
                     return (
                       <div key={`${order.id}-${i}`} className="flex items-center gap-3 text-sm">
@@ -651,8 +685,9 @@ export function MenuApp({
                         <span className="shrink-0 font-medium text-muted-foreground">{currency(item.price * item.qty)}</span>
                       </div>
                     );
-                  })
-                )}
+                    })}
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -676,16 +711,16 @@ export function MenuApp({
             <span className="font-bold">{currency(total)}</span>
           </button>
         ) : null}
-      </div>
+      </div> : null}
       {showOrderDisabledWarning ? (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 p-6 backdrop-blur-sm">
           <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-center shadow-[var(--shadow-warm)]">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10 text-destructive">
               <ShoppingBag className="h-8 w-8" />
             </div>
-            <h3 className="mt-4 font-display text-xl font-bold">Sipariş Kapalı</h3>
+            <h3 className="mt-4 font-display text-xl font-bold">{restaurant.orderingEnabled ? "Sipariş Yetkisi Yok" : "Sipariş Kapalı"}</h3>
             <p className="mt-2 text-sm text-muted-foreground">
-              Sipariş verebilmek için lütfen masanızdaki QR kodu okutun. Şu an sadece menüyü inceleyebilirsiniz.
+              {restaurant.orderingEnabled ? "Bu masa için doğrulama bulunamadı. Lütfen doğru masanın QR/NFC kodunu tekrar okutun." : "Masada sipariş şu anda kapalı. Sipariş için personelden yardım isteyin."}
             </p>
             <button
               onClick={() => setShowOrderDisabledWarning(false)}
@@ -738,6 +773,7 @@ export function MenuApp({
         menuProducts={menuProducts}
         onAddMore={() => setDrawer("closed")}
         onImageClick={(src) => setLightboxSrc(src)}
+        orderingEnabled={restaurant.orderingEnabled}
       />
     </div>
   );
@@ -770,11 +806,15 @@ function formatMacro(value: number) {
 function ProductCard({
   product,
   compact,
+  darkTheme = false,
+  orderEnabled = true,
   cartQuantity,
   onAdd,
 }: {
   product: Product;
   compact: boolean;
+  darkTheme?: boolean;
+  orderEnabled?: boolean;
   cartQuantity: number;
   onAdd: (
     product: Product,
@@ -856,7 +896,7 @@ function ProductCard({
   return (
     <article
       className={cn(
-        "overflow-hidden bg-card shadow-[var(--shadow-soft)]",
+        "overflow-hidden bg-card text-[#3a0e11] shadow-[var(--shadow-soft)]",
         compact ? "rounded-[20px]" : "rounded-3xl border border-border",
         unavailable && "opacity-65 grayscale",
       )}
@@ -877,7 +917,7 @@ function ProductCard({
             className={compact ? "object-cover" : "object-cover"}
           />
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent" />
-          <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-sm font-bold text-primary shadow-sm">
+          <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-base font-extrabold text-primary shadow-sm">
             {currency(selected.price)}
           </span>
           {unavailable ? (
@@ -898,19 +938,19 @@ function ProductCard({
           )}
         >
           <div>
-            <h3 className="font-display text-lg font-bold leading-snug text-foreground">
+            <h3 className="font-sans text-lg font-bold leading-snug text-[#3a0e11]">
               {product.name}
             </h3>
             <p
               className={cn(
-                "mt-2 leading-relaxed text-muted-foreground",
+                "mt-2 leading-relaxed text-[#78534f]",
                 compact ? "line-clamp-2 text-xs" : "text-sm",
               )}
             >
               {product.description}
             </p>
             {hasNutrition(product) ? (
-              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-muted-foreground">
+              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#4f191c]">
                 <span className="rounded-full bg-secondary px-2 py-1">{product.nutrition.calories} Kalori</span>
                 <span className="rounded-full bg-secondary px-2 py-1">P {formatMacro(product.nutrition.protein)}g</span>
                 <span className="rounded-full bg-secondary px-2 py-1">Y {formatMacro(product.nutrition.fat)}g</span>
@@ -921,8 +961,8 @@ function ProductCard({
           </div>
 
           {product.options?.map((group) => (
-            <div key={group.key} className="rounded-2xl bg-secondary/60 p-3">
-              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-foreground">
+            <div key={group.key} className="rounded-2xl bg-secondary/60 p-3 text-[#3a0e11]">
+              <p className="mb-2 text-xs font-bold uppercase tracking-wider text-[#3a0e11]">
                 {group.label}
               </p>
               <div className="flex flex-wrap gap-2">
@@ -940,7 +980,7 @@ function ProductCard({
                           "min-h-10 rounded-full border px-3 text-sm font-medium transition",
                           single[group.key] === value.name
                             ? "border-primary bg-primary text-primary-foreground"
-                            : "border-border bg-background",
+                            : "border-border bg-background text-[#3a0e11]",
                         )}
                       >
                         {value.name}{" "}
@@ -975,7 +1015,7 @@ function ProductCard({
                             "min-h-10 rounded-full border px-3 text-sm font-medium transition disabled:opacity-40",
                             active
                               ? "border-primary bg-primary text-primary-foreground"
-                              : "border-border bg-background",
+                            : "border-border bg-background text-[#3a0e11]",
                           )}
                         >
                           {value}
@@ -986,7 +1026,7 @@ function ProductCard({
             </div>
           ))}
 
-          <div className="mt-auto flex items-stretch gap-3">
+          {orderEnabled ? <div className="mt-auto flex items-stretch gap-3">
             <div className="flex items-center gap-1 rounded-full bg-secondary p-1">
               <button
                 onClick={() => setQty((value) => Math.max(1, value - 1))}
@@ -995,7 +1035,7 @@ function ProductCard({
               >
                 <Minus className="h-5 w-5 text-primary" />
               </button>
-              <span className="w-8 text-center font-bold tabular-nums">
+              <span className="w-8 text-center font-bold tabular-nums text-[#3a0e11]">
                 {qty}
               </span>
               <button
@@ -1016,9 +1056,9 @@ function ProductCard({
                 {unavailable ? "Kapalı" : "Ekle"}
               </span>
             </button>
-          </div>
-          {cartQuantity > 0 ? (
-            <p className="text-center text-xs font-semibold text-primary">
+          </div> : null}
+          {orderEnabled && cartQuantity > 0 ? (
+            <p className="text-center text-xs font-semibold text-[#7c1024]">
               Siparişimde {cartQuantity} adet var
             </p>
           ) : null}
@@ -1049,6 +1089,7 @@ function CartDrawer({
   menuProducts,
   onAddMore,
   onImageClick,
+  orderingEnabled,
 }: {
   state: "closed" | "review" | "success";
   tableNo?: string;
@@ -1070,6 +1111,7 @@ function CartDrawer({
   menuProducts: Product[];
   onAddMore: () => void;
   onImageClick: (src: string) => void;
+  orderingEnabled: boolean;
 }) {
   if (state === "closed") return null;
 
@@ -1118,7 +1160,7 @@ function CartDrawer({
                         </button>
                       ) : null}
                       <div className="min-w-0 flex-1 space-y-1.5">
-                        <p className="break-words font-semibold leading-snug">
+                        <p className="break-words font-sans font-semibold leading-snug">
                           {base}
                         </p>
                         {variants.length ? (

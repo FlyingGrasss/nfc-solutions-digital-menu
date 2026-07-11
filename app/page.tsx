@@ -4,17 +4,19 @@ import Link from "next/link";
 import { listRestaurantChoices } from "@/lib/store";
 
 export const metadata: Metadata = {
-  title: "Restoran Seç — Dijital Menü",
-  description: "Dijital menüsünü görüntülemek istediğiniz restoranı seçin.",
+  title: "Restoranlar",
+  description: "nfcturkey üzerindeki restoran menülerini görüntüleyin.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "tr_TR",
     url: "/",
-    siteName: "Dijital Menü",
-    title: "Restoran Seç — Dijital Menü",
-    description: "Dijital menüsünü görüntülemek istediğiniz restoranı seçin."
-  }
+    siteName: "nfcturkey",
+    title: "Restoranlar | nfcturkey",
+    description: "nfcturkey üzerindeki restoran menülerini görüntüleyin.",
+    images: [{ url: "/nfcturkey-logo.svg", alt: "nfcturkey" }]
+  },
+  icons: { icon: "/favicon.ico", shortcut: "/favicon.ico", apple: "/nfcturkey-logo.svg" }
 };
 
 export default async function HomePage({
@@ -39,7 +41,7 @@ export default async function HomePage({
           {restaurants.map((restaurant) => (
             <Link
               key={restaurant.slug}
-              href={`/r/${restaurant.slug}${query}` as Route}
+              href={`/${restaurant.slug}${query}` as Route}
               className="flex min-h-28 items-center gap-4 rounded-2xl border border-border bg-card p-4 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg"
             >
               {restaurant.logo ? (

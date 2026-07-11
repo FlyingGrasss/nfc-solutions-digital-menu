@@ -67,17 +67,18 @@ export function passwordsMatch(left: string, right: string) {
 
 export const tableCookieName = "nfc_table";
 
-export function createTableToken(table_no: string) {
+export function createTableToken(table_no: string, restaurantSlug = "", durationMinutes = 60) {
   const payload = base64url(
     JSON.stringify({
       table_no,
-      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 1 // 1 hour
+      restaurant_slug: restaurantSlug,
+      exp: Math.floor(Date.now() / 1000) + Math.max(5, durationMinutes) * 60
     })
   );
   return `${payload}.${signPayload(payload)}`;
 }
 
-export function verifyTableToken(token?: string | null): string | null {
+export function verifyTableToken(token?: string | null, restaurantSlug?: string | null): string | null {
   if (!token) return null;
   const [payload, signature] = token.split(".");
   if (!payload || !signature) return null;
@@ -86,8 +87,9 @@ export function verifyTableToken(token?: string | null): string | null {
   const right = Buffer.from(expected);
   if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
   try {
-    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { table_no: string; exp: number };
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { table_no: string; restaurant_slug?: string; exp: number };
     if (!parsed.table_no || !parsed.exp) return null;
+    if (restaurantSlug && parsed.restaurant_slug !== restaurantSlug) return null;
     if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
     return parsed.table_no;
   } catch {

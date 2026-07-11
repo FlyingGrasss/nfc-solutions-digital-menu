@@ -56,7 +56,7 @@ globalThis.__nfcTurkeyEmitter = emitter;
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = new Pool({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL });
 const adapter = new PrismaPg(pool);
 
 export const prisma = globalThis.__nfcTurkeyPrisma ?? new PrismaClient({ adapter });
@@ -128,6 +128,9 @@ function toRestaurantPublic(row: any, tables: string[], categoriesForHero: { id:
       admin: row.admin_title
     },
     metaDescription: row.meta_description,
+    orderingEnabled: row.ordering_enabled ?? true,
+    secureOrdering: row.secure_ordering ?? true,
+    tableTokenDurationMinutes: row.table_token_duration_minutes ?? 60,
     tables
   };
 }
@@ -146,6 +149,9 @@ function defaultRestaurantCreateData() {
     customer_title: defaultRestaurant.pageTitles.customer,
     admin_title: defaultRestaurant.pageTitles.admin,
     meta_description: defaultRestaurant.metaDescription,
+    ordering_enabled: defaultRestaurant.orderingEnabled,
+    secure_ordering: defaultRestaurant.secureOrdering,
+    table_token_duration_minutes: defaultRestaurant.tableTokenDurationMinutes,
     is_default: true
   };
 }
@@ -295,6 +301,9 @@ export async function updateRestaurantProfile(data: {
   phone?: string;
   landingHeading?: string;
   metaDescription?: string;
+  orderingEnabled?: boolean;
+  secureOrdering?: boolean;
+  tableTokenDurationMinutes?: number;
   hero?: RestaurantPublic["hero"];
 }, slug?: string | null): Promise<RestaurantConfig> {
   const scope = await getRestaurantScope(slug);
@@ -308,6 +317,9 @@ export async function updateRestaurantProfile(data: {
       ...(data.phone !== undefined ? { phone: data.phone.trim() } : {}),
       ...(data.landingHeading !== undefined ? { landing_heading: data.landingHeading.trim() } : {}),
       ...(data.metaDescription !== undefined ? { meta_description: data.metaDescription.trim() } : {}),
+      ...(data.orderingEnabled !== undefined ? { ordering_enabled: data.orderingEnabled } : {}),
+      ...(data.secureOrdering !== undefined ? { secure_ordering: data.secureOrdering } : {}),
+      ...(data.tableTokenDurationMinutes !== undefined ? { table_token_duration_minutes: Math.max(5, Math.min(1440, Math.round(data.tableTokenDurationMinutes))) } : {}),
       ...(data.hero !== undefined ? { hero_config: data.hero as unknown as Prisma.InputJsonValue } : {})
     }
   });
@@ -322,6 +334,23 @@ export async function getTableSecret(table_no: string, slug?: string | null): Pr
   });
   if (row) return row.secret_key;
   return scope.includeLegacy ? defaultTableKeys[table_no] ?? null : null;
+}
+
+export async function listTableKeys(slug?: string | null): Promise<Record<string, string>> {
+  const scope = await getRestaurantScope(slug);
+  const rows = await prisma.restaurantTableKey.findMany({ where: { restaurant_id: scope.restaurantId }, orderBy: { table_no: "asc" } });
+  return Object.fromEntries(rows.map((row) => [row.table_no, row.secret_key]));
+}
+
+export async function updateTableKeys(keys: Record<string, string>, slug?: string | null): Promise<Record<string, string>> {
+  const scope = await getRestaurantScope(slug);
+  await prisma.$transaction(Object.entries(keys).map(([table_no, secret_key]) => prisma.restaurantTableKey.upsert({
+    where: { restaurant_id_table_no: { restaurant_id: scope.restaurantId, table_no } },
+    create: { id: id(), restaurant_id: scope.restaurantId, table_no, secret_key: secret_key.trim() },
+    update: { secret_key: secret_key.trim() }
+  })));
+  publish({ type: "settings" });
+  return listTableKeys(scope.slug);
 }
 
 export function subscribe(listener: (event: EventPayload) => void) {
@@ -341,13 +370,29 @@ function orderTotal(items: OrderItem[]) {
   return Number(items.reduce((sum, item) => sum + (item.flag ? 0 : Number(item.price) * Number(item.qty)), 0).toFixed(2));
 }
 
+function sameOrderItem(left: OrderItem, right: OrderItem) {
+  return left.productId === right.productId && left.name === right.name && Number(left.price) === Number(right.price) && (left.flag ?? null) === (right.flag ?? null);
+}
+
+function mergeOrderItems(existing: OrderItem[], additions: OrderItem[]) {
+  const merged = existing.map((item) => ({ ...item }));
+  for (const addition of additions) {
+    const current = merged.find((item) => sameOrderItem(item, addition));
+    if (current) current.qty += addition.qty;
+    else merged.push({ ...addition, id: addition.id || id() });
+  }
+  return merged;
+}
+
 // Convert from Prisma Json to TS objects
 function mapOrder(row: any): Order {
   return {
     id: row.id,
     table_no: row.table_no,
-    items: (row.items as unknown) as OrderItem[],
-    pending_additional_items: (row.pending_additional_items as unknown) as OrderItem[] | null,
+    items: mergeOrderItems([], ((row.items as unknown) as OrderItem[]) ?? []),
+    pending_additional_items: row.pending_additional_items
+      ? mergeOrderItems([], (row.pending_additional_items as unknown) as OrderItem[])
+      : null,
     status: row.status as OrderStatus,
     total: Number(row.total),
     payments: (row.payments as unknown) as Payment[],
@@ -434,7 +479,7 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
 
     if (!existing) {
       // Create new
-      const items = payload.items.map(item => ({ ...item, id: item.id || id() }));
+      const items = mergeOrderItems([], payload.items);
       const order = await tx.order.create({
         data: {
           id: id(),
@@ -462,8 +507,8 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
     }
 
     const items = (existing.items as unknown as OrderItem[]) || [];
-    const newItems = payload.items.map((item) => ({ ...item, id: id() }));
-    const combined = [...items, ...newItems];
+    const newItems = payload.items.map((item) => ({ ...item, id: item.id || id() }));
+    const combined = mergeOrderItems(items, newItems);
 
     const updated = await tx.order.update({
       where: { id: existing.id },
