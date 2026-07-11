@@ -5,9 +5,11 @@ import { LockKeyhole } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { restaurant } from "@/lib/menu-data";
+import type { RestaurantConfig } from "@/lib/types";
 
-export function LoginForm() {
+export function LoginForm({ restaurantSlug, config }: { restaurantSlug?: string; config?: RestaurantConfig }) {
   const searchParams = useSearchParams();
+  const loginRestaurant = config?.restaurant ?? restaurant;
   const [name, setName] = useState("Admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -20,7 +22,7 @@ export function LoginForm() {
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, password, next: searchParams.get("next") })
+      body: JSON.stringify({ name, password, restaurantSlug, next: searchParams.get("next") })
     });
     const json = (await response.json().catch(() => ({}))) as { error?: string; next?: string };
     setLoading(false);
@@ -28,14 +30,14 @@ export function LoginForm() {
       setError(json.error ?? "Giriş başarısız.");
       return;
     }
-    window.location.href = json.next ?? "/admin";
+    window.location.href = json.next ?? (restaurantSlug ? `/${restaurantSlug}/admin` : "/admin");
   };
 
   return (
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <form onSubmit={submit} className="w-full max-w-sm rounded-3xl border border-border bg-card p-6 text-center shadow-[var(--shadow-warm)]">
         <div className="mx-auto h-28 w-28 overflow-hidden rounded-full bg-white p-2 shadow-[var(--shadow-soft)]">
-          <Image src={restaurant.logo} alt={restaurant.name} width={112} height={112} className="h-full w-full object-contain" />
+          <Image src={loginRestaurant.logo} alt={loginRestaurant.name} width={112} height={112} className="h-full w-full object-contain" />
         </div>
         <h1 className="mt-5 font-display text-3xl font-bold text-primary">Yönetim Girişi</h1>
         <p className="mt-2 text-sm text-muted-foreground">Adınızı ve şifrenizi girin.</p>

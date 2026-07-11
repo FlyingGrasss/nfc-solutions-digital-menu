@@ -5,26 +5,29 @@ import type { StaffRole } from "@/lib/types";
 const roles: StaffRole[] = ["admin", "garson", "kasiyer", "mutfak", "bar"];
 
 export async function GET(request: NextRequest) {
-  const roleParam = new URL(request.url).searchParams.get("role");
+  const searchParams = new URL(request.url).searchParams;
+  const roleParam = searchParams.get("role");
+  const restaurant = searchParams.get("restaurant");
   const role = roles.includes(roleParam as StaffRole) ? (roleParam as StaffRole) : undefined;
-  const staff = await listStaff(role);
+  const staff = await listStaff(role, restaurant);
   return NextResponse.json({ staff });
 }
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json()) as { name?: string; password?: string; role?: StaffRole };
+  const body = (await request.json()) as { name?: string; password?: string; role?: StaffRole; restaurantSlug?: string | null };
   if (!body.name?.trim() || !body.password || !body.role || !roles.includes(body.role)) {
     return NextResponse.json({ error: "Ad, şifre ve rol gerekli." }, { status: 400 });
   }
-  const member = await addStaff({ name: body.name.trim(), password: body.password, role: body.role });
+  const member = await addStaff({ name: body.name.trim(), password: body.password, role: body.role, restaurantSlug: body.restaurantSlug });
   return NextResponse.json({ member }, { status: 201 });
 }
 
 export async function DELETE(request: NextRequest) {
   const id = new URL(request.url).searchParams.get("id");
+  const restaurant = new URL(request.url).searchParams.get("restaurant");
   if (!id) {
     return NextResponse.json({ error: "Personel id gerekli." }, { status: 400 });
   }
-  await deleteStaff(id);
+  await deleteStaff(id, restaurant);
   return NextResponse.json({ ok: true });
 }

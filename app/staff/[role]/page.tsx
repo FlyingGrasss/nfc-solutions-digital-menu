@@ -14,7 +14,7 @@ export default async function StaffRolePage({
   if (!roles.includes(role as StaffRole)) notFound();
   const staffRole = role as StaffRole;
   const session = await getServerSession();
-  if (!session) redirect(`/login?next=/staff/${role}`);
-  if (session.role !== "admin" && session.role !== staffRole) redirect(`/staff/${session.role}`);
-  return <AdminApp role={staffRole} />;
+  if (!session) redirect(`/pizzavenedik/admin/login?next=/pizzavenedik/staff/${role}`);
+  if (session.role !== "admin" && session.role !== staffRole) redirect(`/${session.restaurantSlug}/staff/${session.role}`);
+  return <AdminApp role={staffRole} restaurantSlug={session.restaurantSlug} />;
 }

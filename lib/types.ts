@@ -1,5 +1,5 @@
 export type OrderStatus = "new" | "approved" | "ready" | "served" | "paid" | "completed" | "cancelled";
-export type PaymentType = "cash" | "card";
+export type PaymentType = "cash" | "card" | "mixed";
 export type ExpensePaymentType = "cash" | "card" | "transfer" | "other";
 export type ItemFlag = "ikram" | "iptal" | "zayi";
 export type Station = "kitchen" | "bar" | null;

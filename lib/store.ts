@@ -774,8 +774,9 @@ export async function upsertProduct(data: Product, restaurantSlug?: string | nul
   return mapProduct({ ...p, availability: av });
 }
 
-export async function deleteProduct(productId: string) {
-  const p = await prisma.product.delete({ where: { id: productId } });
+export async function deleteProduct(productId: string, restaurantSlug?: string | null) {
+  const scope = await getRestaurantScope(restaurantSlug);
+  const p = await prisma.product.delete({ where: { id: productId, restaurant_id: scope.restaurantId } });
   publish({ type: "products" });
   return p;
 }
@@ -912,10 +913,11 @@ export async function createTableGroup(memberTables: string[], restaurantSlug?: 
   });
 }
 
-export async function deleteTableGroup(groupId: string): Promise<TableGroup | null> {
+export async function deleteTableGroup(groupId: string, restaurantSlug?: string | null): Promise<TableGroup | null> {
+  const scope = await getRestaurantScope(restaurantSlug);
   return await prisma.$transaction(async (tx) => {
     try {
-      const group = await tx.tableGroup.delete({ where: { id: groupId } });
+      const group = await tx.tableGroup.delete({ where: { id: groupId, restaurant_id: scope.restaurantId } });
       await tx.operationLog.create({
         data: {
           id: id(),
@@ -1025,8 +1027,8 @@ export async function deletePushSubscription(endpoint: string): Promise<void> {
 }
 
 // Staff
-export async function listStaff(role?: StaffRole): Promise<StaffMember[]> {
-  const scope = await getRestaurantScope();
+export async function listStaff(role?: StaffRole, restaurantSlug?: string | null): Promise<StaffMember[]> {
+  const scope = await getRestaurantScope(restaurantSlug);
   const rows = await prisma.staff.findMany({
     where: { ...legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy), ...(role ? { role } : {}) },
     orderBy: { created_at: 'asc' }
@@ -1039,8 +1041,8 @@ export async function listStaff(role?: StaffRole): Promise<StaffMember[]> {
   }));
 }
 
-export async function addStaff(data: { name: string; password: string; role: StaffRole }): Promise<StaffMember> {
-  const scope = await getRestaurantScope();
+export async function addStaff(data: { name: string; password: string; role: StaffRole; restaurantSlug?: string | null }): Promise<StaffMember> {
+  const scope = await getRestaurantScope(data.restaurantSlug);
   const staff = await prisma.staff.create({
     data: {
       id: id(),
@@ -1053,15 +1055,16 @@ export async function addStaff(data: { name: string; password: string; role: Sta
   return { ...staff, role: staff.role as StaffRole };
 }
 
-export async function deleteStaff(staffId: string): Promise<void> {
+export async function deleteStaff(staffId: string, restaurantSlug?: string | null): Promise<void> {
+  const scope = await getRestaurantScope(restaurantSlug);
   await prisma.staff.deleteMany({
-    where: { id: staffId, role: { not: 'admin' } }
+    where: { id: staffId, restaurant_id: scope.restaurantId, role: { not: 'admin' } }
   });
 }
 
 // Settings
-export async function getSettings(): Promise<RestaurantSettings> {
-  const scope = await getRestaurantScope();
+export async function getSettings(restaurantSlug?: string | null): Promise<RestaurantSettings> {
+  const scope = await getRestaurantScope(restaurantSlug);
   const settings = await prisma.restaurantSettings.findFirst({ where: legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy), orderBy: { created_at: 'asc' } });
   return {
     id: settings?.id ?? defaultSettings.id,
@@ -1069,8 +1072,8 @@ export async function getSettings(): Promise<RestaurantSettings> {
   };
 }
 
-export async function updateSettings(total_tables: number): Promise<RestaurantSettings> {
-  const scope = await getRestaurantScope();
+export async function updateSettings(total_tables: number, restaurantSlug?: string | null): Promise<RestaurantSettings> {
+  const scope = await getRestaurantScope(restaurantSlug);
   const existing = await prisma.restaurantSettings.findFirst({ where: legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy), orderBy: { created_at: 'asc' } });
   let settings;
   if (existing) {
@@ -1088,8 +1091,8 @@ export async function updateSettings(total_tables: number): Promise<RestaurantSe
 }
 
 // Logs
-export async function listLogs(): Promise<OperationLog[]> {
-  const scope = await getRestaurantScope();
+export async function listLogs(restaurantSlug?: string | null): Promise<OperationLog[]> {
+  const scope = await getRestaurantScope(restaurantSlug);
   const rows = await prisma.operationLog.findMany({
     where: legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy),
     orderBy: { created_at: 'desc' },

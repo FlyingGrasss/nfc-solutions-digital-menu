@@ -12,15 +12,15 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const body = (await request.json()) as Partial<Product>;
+  const body = (await request.json()) as Partial<Product> & { restaurantSlug?: string | null };
   const product = normalizeProductBody(body);
   if (!product.ok) return NextResponse.json({ error: product.error }, { status: 400 });
-  const row = await upsertProduct(product.value);
+  const row = await upsertProduct(product.value, body.restaurantSlug);
   return NextResponse.json({ product: row }, { status: 201 });
 }
 
 export async function PATCH(request: NextRequest) {
-  const body = (await request.json()) as Partial<Product> & { station?: Station; stockState?: StockState | null };
+  const body = (await request.json()) as Partial<Product> & { station?: Station; stockState?: StockState | null; restaurantSlug?: string | null };
   if (!body.id) {
     return NextResponse.json({ error: "Ürün gerekli." }, { status: 400 });
   }
@@ -34,16 +34,16 @@ export async function PATCH(request: NextRequest) {
   if (body.category || body.description !== undefined || body.price !== undefined || body.image || body.subcategory !== undefined || body.nutrition !== undefined) {
     const product = normalizeProductBody(body);
     if (!product.ok) return NextResponse.json({ error: product.error }, { status: 400 });
-    const row = await upsertProduct(product.value);
+    const row = await upsertProduct(product.value, body.restaurantSlug);
     return NextResponse.json({ product: row });
   }
 
-  let product = body.station !== undefined ? await updateProductStation(body.id, body.station) : null;
+  let product = body.station !== undefined ? await updateProductStation(body.id, body.station, body.restaurantSlug) : null;
   if (body.stockState !== undefined && body.name) {
-    await patchProductAvailability(productKey(body.name), { stock_state: body.stockState });
+    await patchProductAvailability(productKey(body.name), { stock_state: body.stockState }, body.restaurantSlug);
   }
   if (!product) {
-    const products = await listProducts();
+    const products = await listProducts(body.restaurantSlug);
     product = products.find((row: Product) => row.id === body.id) ?? null;
   }
   return NextResponse.json({ product });
@@ -53,7 +53,7 @@ export async function DELETE(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Ürün gerekli." }, { status: 400 });
-  const product = await deleteProduct(id);
+  const product = await deleteProduct(id, searchParams.get("restaurant"));
   return NextResponse.json({ product });
 }
 

@@ -8,6 +8,7 @@ export interface AuthSession {
   id: string;
   name: string;
   role: StaffRole;
+  restaurantSlug: string;
   exp: number;
 }
 
@@ -45,7 +46,7 @@ export function verifySessionToken(token?: string | null): AuthSession | null {
   if (left.length !== right.length || !timingSafeEqual(left, right)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as AuthSession;
-    if (!parsed.id || !parsed.name || !parsed.role || !parsed.exp) return null;
+    if (!parsed.id || !parsed.name || !parsed.role || !parsed.restaurantSlug || !parsed.exp) return null;
     if (parsed.exp < Math.floor(Date.now() / 1000)) return null;
     return parsed;
   } catch {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Cormorant_Garamond, Space_Grotesk } from "next/font/google";
+import { Providers } from "./providers";
 import "./globals.css";
 
 const space = Space_Grotesk({
@@ -37,7 +38,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr" className={`${space.variable} ${cormorant.variable}`}>
-      <body>{children}</body>
+      <body><Providers>{children}</Providers></body>
     </html>
   );
 }

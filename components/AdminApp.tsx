@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRightLeft, BarChart3, Bell, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { categories, restaurant } from "@/lib/menu-data";
@@ -90,10 +91,10 @@ type RestaurantForm = {
   };
 };
 
-const emptyProductForm = (): ProductForm => ({
+const emptyProductForm = (availableCategories = categories): ProductForm => ({
   id: "",
   name: "",
-  category: categories[0]?.id ?? "",
+  category: availableCategories[0]?.id ?? "",
   subcategory: "",
   description: "",
   price: "",
@@ -132,64 +133,96 @@ const restaurantFormFromConfig = (config: RestaurantConfig): RestaurantForm => (
   }
 });
 
-export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [settings, setSettings] = useState({ total_tables: restaurant.tables.length });
+type AdminSnapshot = {
+  orders: Order[];
+  settings: { total_tables: number };
+  tableGroups: TableGroup[];
+  products: Product[];
+};
+
+export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, initialSnapshot, initialConfig }: { role?: StaffRole; restaurantSlug?: string; initialSnapshot?: AdminSnapshot; initialConfig?: RestaurantConfig }) {
+  const queryClient = useQueryClient();
+  const adminRestaurant = initialConfig?.restaurant ?? restaurant;
+  const adminCategories = initialConfig?.categories ?? categories;
   const [tab, setTab] = useState<"orders" | "adisyon" | "settings" | "logs">(
     role === "kasiyer" ? "adisyon" : role === "mutfak" || role === "bar" ? "orders" : "orders"
   );
-  const [loading, setLoading] = useState(true);
+  const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
+  const adminApi = (path: string) => `${path}${path.includes("?") ? "&" : "?"}restaurant=${encodeURIComponent(restaurantSlug)}`;
+  const snapshotKey = ["admin-snapshot", restaurantSlug, station ?? "all"] as const;
+  const snapshotQuery = useQuery<AdminSnapshot>({
+    queryKey: snapshotKey,
+    initialData: initialSnapshot,
+    initialDataUpdatedAt: initialSnapshot ? Date.now() : undefined,
+    queryFn: async () => {
+      const params = new URLSearchParams({ active: "1", restaurant: restaurantSlug });
+      if (station) params.set("station", station);
+      const [ordersResponse, settingsResponse, groupsResponse, productsResponse] = await Promise.all([
+        fetch(`/api/orders?${params.toString()}`),
+        fetch(adminApi("/api/settings")),
+        fetch(adminApi("/api/table-groups")),
+        fetch(adminApi("/api/products"))
+      ]);
+      if (![ordersResponse, settingsResponse, groupsResponse, productsResponse].every((response) => response.ok)) throw new Error("Yönetim verileri alınamadı.");
+      const [ordersJson, settingsJson, groupsJson, productsJson] = await Promise.all([
+        ordersResponse.json() as Promise<{ orders: Order[] }>,
+        settingsResponse.json() as Promise<{ settings: { total_tables: number } }>,
+        groupsResponse.json() as Promise<{ groups: TableGroup[] }>,
+        productsResponse.json() as Promise<{ products: Product[] }>
+      ]);
+      return { orders: ordersJson.orders, settings: settingsJson.settings, tableGroups: groupsJson.groups, products: productsJson.products };
+    }
+  });
+  const orders = snapshotQuery.data?.orders ?? [];
+  const settings = snapshotQuery.data?.settings ?? { total_tables: adminRestaurant.tables.length };
+  const tableGroups = snapshotQuery.data?.tableGroups ?? [];
+  const products = snapshotQuery.data?.products ?? [];
+  const loading = snapshotQuery.isPending;
+  const refetchSnapshot = snapshotQuery.refetch;
+  const setSnapshot = (updater: (current: AdminSnapshot) => AdminSnapshot) => {
+    queryClient.setQueryData<AdminSnapshot>(snapshotKey, (current) => updater(current ?? { orders: [], settings, tableGroups: [], products: [] }));
+  };
+  const setOrders = (updater: React.SetStateAction<Order[]>) => {
+    setSnapshot((current) => ({ ...current, orders: typeof updater === "function" ? (updater as (value: Order[]) => Order[])(current.orders) : updater }));
+  };
+  const setSettings = (value: { total_tables: number }) => setSnapshot((current) => ({ ...current, settings: value }));
+  const setTableGroups = (value: TableGroup[]) => setSnapshot((current) => ({ ...current, tableGroups: value }));
+  const setProducts = (value: Product[]) => setSnapshot((current) => ({ ...current, products: value }));
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
-  const [tableGroups, setTableGroups] = useState<TableGroup[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [mergeMode, setMergeMode] = useState(false);
   const [mergeTables, setMergeTables] = useState<string[]>([]);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
-  const [products, setProducts] = useState<Product[]>([]);
   const [serviceTarget, setServiceTarget] = useState<ServiceTarget | null>(null);
   const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
   const [moveRequest, setMoveRequest] = useState<{ from: string; to: string } | null>(null);
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
-
-  const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
 
   const setActionLoading = (key: string, isLoading: boolean) => {
     setLoadingActions((prev) => ({ ...prev, [key]: isLoading }));
   };
 
   const load = useCallback(async () => {
-    const params = new URLSearchParams({ active: "1" });
-    if (station) params.set("station", station);
-    const [ordersResponse, settingsResponse, groupsResponse, productsResponse] = await Promise.all([fetch(`/api/orders?${params.toString()}`), fetch("/api/settings"), fetch("/api/table-groups"), fetch("/api/products")]);
-    const ordersJson = (await ordersResponse.json()) as { orders: Order[] };
-    const settingsJson = (await settingsResponse.json()) as { settings: { total_tables: number } };
-    const groupsJson = (await groupsResponse.json()) as { groups: TableGroup[] };
-    const productsJson = (await productsResponse.json()) as { products: Product[] };
-    setOrders(ordersJson.orders);
-    setSettings(settingsJson.settings);
-    setTableGroups(groupsJson.groups);
-    setProducts(productsJson.products);
-    setLoading(false);
-  }, [station]);
+    await refetchSnapshot();
+  }, [refetchSnapshot]);
 
   useEffect(() => {
-    load();
-    const source = new EventSource("/api/orders/events");
+    const source = new EventSource(adminApi("/api/orders/events"));
     source.addEventListener("orders", () => {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("Yeni sipariş", { body: "Sipariş panelini kontrol edin.", icon: "/og-image.jpg" });
+        new Notification("Yeni sipariş", { body: "Sipariş panelini kontrol edin.", icon: adminRestaurant.logo });
       }
-      load();
+      void refetchSnapshot();
     });
-    source.addEventListener("settings", () => load());
-    source.addEventListener("table_groups", () => load());
-    source.addEventListener("availability", () => load());
-    const interval = window.setInterval(load, 20000);
+    source.addEventListener("settings", () => void refetchSnapshot());
+    source.addEventListener("table_groups", () => void refetchSnapshot());
+    source.addEventListener("availability", () => void refetchSnapshot());
+    const interval = window.setInterval(() => void refetchSnapshot(), 20000);
     return () => {
       source.close();
       window.clearInterval(interval);
     };
-  }, [load]);
+  }, [restaurantSlug, refetchSnapshot]);
 
   useEffect(() => {
     if (typeof Notification !== "undefined") setNotificationsEnabled(Notification.permission === "granted");
@@ -282,6 +315,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const updateOrder = async (id: string, body: unknown) => {
     const actionKey = `order-status-${id}`;
     setActionLoading(actionKey, true);
+    const previous = orders;
     if (body && typeof body === "object" && "status" in body) {
       const status = (body as { status?: OrderStatus }).status;
       if (status) {
@@ -289,12 +323,17 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       }
     }
     try {
-      await fetch(`/api/orders/${id}`, {
+      const response = await fetch(adminApi(`/api/orders/${id}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       });
-      await load();
+      const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !payload.order) throw new Error(payload.error ?? "İşlem başarısız.");
+      setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "İşlem başarısız.");
     } finally {
       setActionLoading(actionKey, false);
     }
@@ -310,18 +349,42 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     }
     const actionKey = `item-mutate-${passedItemId}-${action}`;
     setActionLoading(actionKey, true);
+    const previous = orders;
+    const target = orders.find((order) => order.id === orderId);
+    const targetItem = target?.items.find((item) => item.id === itemId);
+    if (!target || !targetItem) {
+      setActionLoading(actionKey, false);
+      return;
+    }
+    const nextItems = target.items.map((item) => ({ ...item }));
+    const itemIndex = nextItems.findIndex((item) => item.id === itemId);
+    if (action === "inc") nextItems[itemIndex].qty += 1;
+    if (action === "dec") {
+      if (nextItems[itemIndex].qty > 1) nextItems[itemIndex].qty -= 1;
+      else nextItems.splice(itemIndex, 1);
+    }
+    if (action === "delete") nextItems.splice(itemIndex, 1);
+    if (action === "flag") nextItems[itemIndex].flag = flag ?? undefined;
+    const optimisticTotal = Number(nextItems.reduce((sum, item) => sum + (item.flag ? 0 : item.price * item.qty), 0).toFixed(2));
+    setOrders((current) => current.map((order) => order.id === orderId ? {
+      ...order,
+      items: nextItems,
+      total: optimisticTotal,
+      status: nextItems.length ? order.status : "cancelled",
+      updated_at: new Date().toISOString()
+    } : order));
     try {
-      const response = await fetch(`/api/orders/${orderId}/items`, {
+      const response = await fetch(adminApi(`/api/orders/${orderId}/items`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ itemId, action, flag })
       });
-      if (!response.ok) {
-        const data = await response.json();
-        alert(`Hata: ${data.error}`);
-        return;
-      }
-      await load();
+      const data = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !data.order) throw new Error(data.error ?? "İşlem başarısız.");
+      setOrders((current) => current.map((order) => order.id === data.order!.id ? data.order! : order));
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "İşlem başarısız.");
     } finally {
       setActionLoading(actionKey, false);
     }
@@ -347,21 +410,29 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const groupStatus = async (view: GroupedOrderView, status: OrderStatus) => {
     const actionKey = `group-status-${view.group.id}`;
     setActionLoading(actionKey, true);
+    const previous = orders;
+    setOrders((current) => current.map((order) => view.memberOrderIds.includes(order.id) ? { ...order, status, updated_at: new Date().toISOString() } : order));
     try {
-      await Promise.all(view.memberOrderIds.map((id) =>
-        fetch(`/api/orders/${id}`, {
+      const responses = await Promise.all(view.memberOrderIds.map((id) =>
+        fetch(adminApi(`/api/orders/${id}`), {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ status })
         })
       ));
+      const payloads = await Promise.all(responses.map((response) => response.json().catch(() => ({})) as Promise<{ order?: Order; error?: string }>));
+      const failed = payloads.find((payload, index) => !responses[index].ok || !payload.order);
+      if (failed) throw new Error(failed.error ?? "İşlem başarısız.");
+      setOrders((current) => current.map((order) => payloads.find((payload) => payload.order?.id === order.id)?.order ?? order));
       if (status === "completed") {
-        await fetch(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`, { method: "DELETE" });
+        await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`), { method: "DELETE" });
         setSelectedGroupId(null);
       } else if (status === "cancelled") {
         setSelectedGroupId(null);
       }
-      await load();
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "İşlem başarısız.");
     } finally {
       setActionLoading(actionKey, false);
     }
@@ -390,21 +461,11 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     const paymentTotal = Number(amounts.reduce((sum, amount) => sum + amount, 0).toFixed(2));
     if (!amounts.length || paymentTotal <= 0 || paymentTotal > paymentRequest.max + 0.001) return;
 
-    setActionLoading("submit-payment", true);
-    try {
-      if (paymentRequest.mode === "order" && paymentRequest.orderId && !paymentRequest.memberOrderIds) {
-        for (const amount of amounts) {
-          await fetch(`/api/orders/${paymentRequest.orderId}`, {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
-          });
-        }
-        setPaymentRequest(null);
-        await load();
-        return;
-      }
-
+    const previous = orders;
+    const allocations: Array<{ orderId: string; amount: number }> = [];
+    if (paymentRequest.mode === "order" && paymentRequest.orderId) {
+      allocations.push(...amounts.map((amount) => ({ orderId: paymentRequest.orderId!, amount })));
+    } else {
       const orderRemaining = new Map<string, number>();
       for (const orderId of paymentRequest.memberOrderIds ?? []) {
         const order = orders.find((row) => row.id === orderId);
@@ -412,7 +473,6 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
         const paid = order.payments.reduce((sum, row) => sum + Number(row.amount), 0);
         orderRemaining.set(orderId, Math.max(0, Number((order.total - paid).toFixed(2))));
       }
-
       for (const requestedAmount of amounts) {
         let remainingPayment = requestedAmount;
         for (const orderId of paymentRequest.memberOrderIds ?? []) {
@@ -420,18 +480,37 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           const remaining = orderRemaining.get(orderId) ?? 0;
           const amount = Math.min(remaining, remainingPayment);
           if (amount > 0) {
-            await fetch(`/api/orders/${orderId}`, {
-              method: "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ payment: { type: paymentRequest.type, amount } })
-            });
+            allocations.push({ orderId, amount });
             orderRemaining.set(orderId, Number((remaining - amount).toFixed(2)));
             remainingPayment = Number((remainingPayment - amount).toFixed(2));
           }
         }
       }
+    }
+    const paymentAt = new Date().toISOString();
+    setOrders((current) => current.map((order) => {
+      const orderPayments = allocations.filter((allocation) => allocation.orderId === order.id);
+      if (!orderPayments.length) return order;
+      const payments = [...order.payments, ...orderPayments.map((payment) => ({ type: paymentRequest.type, amount: payment.amount, at: paymentAt }))];
+      const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
+      return { ...order, payments, payment_type: payments.length === 1 ? paymentRequest.type : "mixed", status: paidTotal >= order.total ? "paid" : order.status, updated_at: paymentAt };
+    }));
+    setActionLoading("submit-payment", true);
+    try {
+      for (const allocation of allocations) {
+        const response = await fetch(adminApi(`/api/orders/${allocation.orderId}`), {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payment: { type: paymentRequest.type, amount: allocation.amount } })
+        });
+        const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+        if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme alınamadı.");
+        setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+      }
       setPaymentRequest(null);
-      await load();
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "Ödeme alınamadı.");
     } finally {
       setActionLoading("submit-payment", false);
     }
@@ -440,13 +519,31 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const undoPayment = async (orderId: string) => {
     const actionKey = `undo-payment-${orderId}`;
     setActionLoading(actionKey, true);
+    const previous = orders;
+    const target = orders.find((order) => order.id === orderId);
+    if (!target?.payments.length) {
+      setActionLoading(actionKey, false);
+      return;
+    }
+    setOrders((current) => current.map((order) => order.id === orderId ? {
+      ...order,
+      payments: order.payments.slice(0, -1),
+      payment_type: order.payments.length > 2 ? "mixed" : order.payments.length === 2 ? order.payments[0].type : undefined,
+      status: order.status === "paid" ? "served" : order.status,
+      updated_at: new Date().toISOString()
+    } : order));
     try {
-      await fetch(`/api/orders/${orderId}`, {
+      const response = await fetch(adminApi(`/api/orders/${orderId}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ undoPayment: true })
       });
-      await load();
+      const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme geri alınamadı.");
+      setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
     } finally {
       setActionLoading(actionKey, false);
     }
@@ -455,15 +552,21 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const undoGroupPayment = async (view: GroupedOrderView) => {
     const actionKey = `undo-group-payment-${view.group.id}`;
     setActionLoading(actionKey, true);
+    const previous = orders;
     try {
       const target = [...view.memberOrderIds].reverse().map((id) => orders.find((order) => order.id === id)).find((order) => (order?.payments.length ?? 0) > 0);
       if (!target) return;
-      await fetch(`/api/orders/${target.id}`, {
+      const response = await fetch(adminApi(`/api/orders/${target.id}`), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ undoPayment: true })
       });
-      await load();
+      const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme geri alınamadı.");
+      setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
     } finally {
       setActionLoading(actionKey, false);
     }
@@ -485,10 +588,10 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     if (mergeTables.length < 2) return;
     setActionLoading("merge-tables", true);
     try {
-      await fetch("/api/table-groups", {
+      await fetch(adminApi("/api/table-groups"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ member_tables: mergeTables })
+        body: JSON.stringify({ member_tables: mergeTables, restaurantSlug })
       });
       setMergeMode(false);
       setMergeTables([]);
@@ -502,7 +605,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     const actionKey = `split-group-${groupId}`;
     setActionLoading(actionKey, true);
     try {
-      await fetch(`/api/table-groups?id=${encodeURIComponent(groupId)}`, { method: "DELETE" });
+      await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(groupId)}`), { method: "DELETE" });
       setSelectedGroupId(null);
       await load();
     } finally {
@@ -532,12 +635,15 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       station: product.station
     };
     setServiceTarget(null);
+    const previous = orders;
+    const optimisticId = `optimistic:${Date.now()}`;
+    const optimisticItemId = `${item.id}:optimistic:${Date.now()}`;
     setOrders((current) => {
       const existing = current.find((order) => order.table_no === target.table_no && ["new", "approved", "ready", "served"].includes(order.status));
-      const optimisticItem = { ...item, id: `${item.id}:optimistic:${Date.now()}` };
+      const optimisticItem = { ...item, id: optimisticItemId };
       if (!existing) {
         return [{
-          id: `optimistic:${Date.now()}`,
+          id: optimisticId,
           table_no: target.table_no,
           items: [optimisticItem],
           pending_additional_items: null,
@@ -555,12 +661,24 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
         updated_at: new Date().toISOString()
       } : order);
     });
-    await fetch("/api/table-items", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table_no: target.table_no, items: [item] })
-    });
-    await load();
+    try {
+      const response = await fetch(adminApi("/api/table-items"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ table_no: target.table_no, items: [item], restaurantSlug })
+      });
+      const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !payload.order) throw new Error(payload.error ?? "Servis eklenemedi.");
+      setOrders((current) => {
+        const withoutOptimistic = current.filter((order) => order.id !== optimisticId);
+        const existingIndex = withoutOptimistic.findIndex((order) => order.id === payload.order!.id);
+        if (existingIndex === -1) return [payload.order!, ...withoutOptimistic];
+        return withoutOptimistic.map((order, index) => index === existingIndex ? payload.order! : order);
+      });
+    } catch (error) {
+      setOrders(previous);
+      alert(error instanceof Error ? error.message : "Servis eklenemedi.");
+    }
   };
 
   const submitMoveTable = async () => {
@@ -571,10 +689,10 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     setSelectedTable(null);
     setActionLoading(`move-table-${from}`, true);
     try {
-      await fetch("/api/tables/move", {
+      await fetch(adminApi("/api/tables/move"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from_table_no: from, to_table_no: to })
+        body: JSON.stringify({ from_table_no: from, to_table_no: to, restaurantSlug })
       });
       await load();
       setSelectedTable(to);
@@ -593,7 +711,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     if (!subscription) return;
     const json = subscription.toJSON();
     if (json.endpoint && json.keys?.p256dh && json.keys?.auth) {
-      await fetch("/api/push-subscriptions", {
+      await fetch(adminApi("/api/push-subscriptions"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -607,7 +725,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
 
   const logout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.location.href = "/login";
+    window.location.href = `/${restaurantSlug}/admin/login`;
   };
 
   return (
@@ -615,10 +733,10 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       <header className="sticky top-0 z-40 border-b border-primary/15 bg-background/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3">
           <div className="h-12 w-12 overflow-hidden rounded-full bg-white p-1.5 shadow-[var(--shadow-soft)]">
-            <Image src={restaurant.logo} alt={restaurant.name} width={48} height={48} className="h-full w-full object-contain" />
+            <Image src={adminRestaurant.logo} alt={adminRestaurant.name} width={48} height={48} className="h-full w-full object-contain" />
           </div>
           <div className="min-w-0">
-            <p className="font-display text-xl font-bold leading-tight text-primary">{restaurant.name}</p>
+            <p className="font-display text-xl font-bold leading-tight text-primary">{adminRestaurant.name}</p>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{roleLabels[role]} paneli</p>
           </div>
           <div className="ml-auto hidden items-center gap-2 sm:flex">
@@ -640,7 +758,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
                 {notificationsEnabled ? "Canlı" : "Bildirim"}
               </button>
             ) : null}
-            <a href="/" className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-foreground transition hover:bg-secondary/80">
+            <a href={`/r/${restaurantSlug}`} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-foreground transition hover:bg-secondary/80">
               Menü
             </a>
             <button onClick={logout} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Çıkış">
@@ -659,7 +777,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
               {notificationsEnabled ? "Canlı" : "Bildirimler"}
             </button>
           ) : null}
-          <a href="/" className="flex h-10 shrink-0 items-center rounded-full bg-secondary px-4 text-sm font-bold text-foreground">
+          <a href={`/r/${restaurantSlug}`} className="flex h-10 shrink-0 items-center rounded-full bg-secondary px-4 text-sm font-bold text-foreground">
             Menü
           </a>
           <button onClick={logout} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary" aria-label="Çıkış">
@@ -734,8 +852,8 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
         </main>
       ) : null}
 
-      {tab === "adisyon" ? <RegisterView role={role} /> : null}
-      {tab === "settings" && role === "admin" ? <SettingsView settings={settings} onSettings={setSettings} /> : null}
+      {tab === "adisyon" ? <RegisterView role={role} restaurantSlug={restaurantSlug} /> : null}
+      {tab === "settings" && role === "admin" ? <SettingsView settings={settings} onSettings={setSettings} restaurantSlug={restaurantSlug} initialConfig={initialConfig} /> : null}
       {tab === "logs" && role === "admin" ? <LogsView /> : null}
 
       {selectedOrder ? (
@@ -790,6 +908,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
         <AddServiceModal
           target={serviceTarget}
           products={products}
+          categories={adminCategories}
           onClose={() => setServiceTarget(null)}
           onAdd={addServiceProduct}
         />
@@ -824,12 +943,15 @@ function TabButton({ active, onClick, icon, label }: { active: boolean; onClick:
 
 function StationOrders({ orders, station, loading, onStatus }: { orders: Order[]; station: "kitchen" | "bar"; loading: boolean; onStatus: (id: string, status: OrderStatus) => void }) {
   const title = station === "kitchen" ? "Mutfak Fişleri" : "Bar Fişleri";
+  const visibleOrders = station === "kitchen"
+    ? orders.filter((order) => ["new", "approved", "ready"].includes(order.status))
+    : orders;
   return (
     <div className="space-y-4">
       <h1 className="font-display text-3xl font-bold text-primary">{title}</h1>
       {loading ? <p className="text-sm text-muted-foreground">Yükleniyor...</p> : null}
       <div className="grid gap-3 md:grid-cols-2">
-        {orders.map((order) => {
+        {visibleOrders.map((order) => {
           const items = order.items.filter((item) => item.station === station);
           if (!items.length) return null;
           return (
@@ -1042,11 +1164,13 @@ function PaymentModal({
 function AddServiceModal({
   target,
   products,
+  categories: availableCategories,
   onClose,
   onAdd
 }: {
   target: ServiceTarget;
   products: Product[];
+  categories: RestaurantConfig["categories"];
   onClose: () => void;
   onAdd: (product: Product) => Promise<void>;
 }) {
@@ -1088,7 +1212,7 @@ function AddServiceModal({
 
         <div className="max-h-[68vh] overflow-y-auto p-4">
           <div className="space-y-5">
-            {categories.map((category) => {
+            {availableCategories.map((category) => {
               const rows = visibleProducts.filter((product) => product.category === category.id);
               if (!rows.length) return null;
               return (
@@ -1352,7 +1476,7 @@ function ConfirmModal({
   );
 }
 
-function RegisterView({ role }: { role: StaffRole }) {
+function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlug: string }) {
   const [dayOffset, setDayOffset] = useState(0);
   const [reportTab, setReportTab] = useState<"summary" | "expenses" | "orders" | "payments" | "products" | "staff">("summary");
   const [orders, setOrders] = useState<Order[]>([]);
@@ -1369,15 +1493,15 @@ function RegisterView({ role }: { role: StaffRole }) {
   const load = useCallback(async () => {
     setLoading(true);
     const [ordersResponse, closureResponse, expensesResponse] = await Promise.all([
-      fetch(`/api/orders?startIso=${encodeURIComponent(range.startIso)}&endIso=${encodeURIComponent(range.endIso)}`),
-      fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}`),
-      fetch(`/api/expenses?date=${encodeURIComponent(range.date)}`)
+      fetch(`/api/orders?startIso=${encodeURIComponent(range.startIso)}&endIso=${encodeURIComponent(range.endIso)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
+      fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
+      fetch(`/api/expenses?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`)
     ]);
     setOrders(((await ordersResponse.json()) as { orders: Order[] }).orders);
     setClosure(((await closureResponse.json()) as { closure: { closed_at: string } | null }).closure);
     setExpenses(((await expensesResponse.json()) as { expenses: Expense[] }).expenses);
     setLoading(false);
-  }, [range.date, range.endIso, range.startIso]);
+  }, [range.date, range.endIso, range.startIso, restaurantSlug]);
 
   useEffect(() => {
     load();
@@ -1419,7 +1543,8 @@ function RegisterView({ role }: { role: StaffRole }) {
         category: "Genel",
         description: expenseForm.description.trim(),
         amount,
-        payment_type: expenseForm.payment_type
+        payment_type: expenseForm.payment_type,
+        restaurantSlug
       })
     });
     setExpenseForm({ category: "Genel", description: "", amount: "", payment_type: "cash" });
@@ -1427,7 +1552,7 @@ function RegisterView({ role }: { role: StaffRole }) {
   };
 
   const removeExpense = async (expenseId: string) => {
-    await fetch(`/api/expenses?id=${encodeURIComponent(expenseId)}`, { method: "DELETE" });
+    await fetch(`/api/expenses?id=${encodeURIComponent(expenseId)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
     await load();
   };
 
@@ -1435,14 +1560,14 @@ function RegisterView({ role }: { role: StaffRole }) {
     await fetch("/api/day-closures", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: range.date })
+      body: JSON.stringify({ date: range.date, restaurantSlug })
     });
     setCloseConfirmOpen(false);
     await load();
   };
 
   const confirmReopenRegister = async () => {
-    await fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}`, { method: "DELETE" });
+    await fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
     setReopenConfirmOpen(false);
     await load();
   };
@@ -1879,25 +2004,27 @@ function StaffReport() {
   );
 }
 
-function SettingsView({ settings, onSettings }: { settings: { total_tables: number }; onSettings: (settings: { total_tables: number }) => void }) {
+function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: { settings: { total_tables: number }; onSettings: (settings: { total_tables: number }) => void; restaurantSlug: string; initialConfig?: RestaurantConfig }) {
+  const availableCategories = initialConfig?.categories ?? categories;
+  const currentRestaurant = initialConfig?.restaurant ?? restaurant;
   const [totalTables, setTotalTables] = useState(settings.total_tables);
-  const [selectedRestaurantSlug, setSelectedRestaurantSlug] = useState(restaurant.slug);
+  const [selectedRestaurantSlug, setSelectedRestaurantSlug] = useState(restaurantSlug);
   const [restaurantChoices, setRestaurantChoices] = useState<Array<{ slug: string; name: string }>>([]);
-  const [restaurantCategories, setRestaurantCategories] = useState(categories);
+  const [restaurantCategories, setRestaurantCategories] = useState(availableCategories);
   const [restaurantForm, setRestaurantForm] = useState<RestaurantForm>(() =>
-    restaurantFormFromConfig({ restaurant, categories })
+    restaurantFormFromConfig(initialConfig ?? { restaurant: currentRestaurant, categories: availableCategories })
   );
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [availability, setAvailability] = useState<Record<string, ProductAvailability>>({});
   const [newStaff, setNewStaff] = useState({ name: "", password: "", role: "garson" as StaffRole });
-  const [productForm, setProductForm] = useState<ProductForm>(() => emptyProductForm());
+  const [productForm, setProductForm] = useState<ProductForm>(() => emptyProductForm(availableCategories));
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [deleteProductTarget, setDeleteProductTarget] = useState<Product | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [expandedProductCategories, setExpandedProductCategories] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(categories.map((category) => [category.id, category.id !== "İçecekler"]))
+    Object.fromEntries(availableCategories.map((category) => [category.id, category.id !== "İçecekler"]))
   );
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
 
@@ -1907,7 +2034,8 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
 
   const load = useCallback(async () => {
     const restaurantParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
-    const [staffResponse, productsResponse, availabilityResponse, restaurantResponse, restaurantsResponse] = await Promise.all([fetch("/api/staff"), fetch("/api/products"), fetch("/api/product-availability"), fetch(`/api/restaurant${restaurantParam}`), fetch("/api/restaurants")]);
+    const selectedParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
+    const [staffResponse, productsResponse, availabilityResponse, restaurantResponse, restaurantsResponse] = await Promise.all([fetch(`/api/staff${selectedParam}`), fetch(`/api/products${selectedParam}`), fetch(`/api/product-availability${selectedParam}`), fetch(`/api/restaurant${restaurantParam}`), fetch("/api/restaurants")]);
     setStaff(((await staffResponse.json()) as { staff: StaffMember[] }).staff);
     setProducts(((await productsResponse.json()) as { products: Product[] }).products);
     const rows = ((await availabilityResponse.json()) as { availability: ProductAvailability[] }).availability;
@@ -1928,7 +2056,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       const response = await fetch("/api/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ total_tables: totalTables })
+        body: JSON.stringify({ total_tables: totalTables, restaurantSlug: selectedRestaurantSlug })
       });
       onSettings(((await response.json()) as { settings: { total_tables: number } }).settings);
     } finally {
@@ -2001,7 +2129,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       await fetch("/api/staff", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newStaff)
+        body: JSON.stringify({ ...newStaff, restaurantSlug: selectedRestaurantSlug })
       });
       setNewStaff({ name: "", password: "", role: "garson" });
       await load();
@@ -2013,7 +2141,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
   const remove = async (id: string) => {
     setActionLoading(`remove-staff-${id}`, true);
     try {
-      await fetch(`/api/staff?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      await fetch(`/api/staff?id=${encodeURIComponent(id)}&restaurant=${encodeURIComponent(selectedRestaurantSlug)}`, { method: "DELETE" });
       await load();
     } finally {
       setActionLoading(`remove-staff-${id}`, false);
@@ -2022,7 +2150,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
 
   const resetProductForm = () => {
     setEditingProductId(null);
-    setProductForm(emptyProductForm());
+    setProductForm(emptyProductForm(restaurantCategories));
   };
 
   const editProduct = (product: Product) => {
@@ -2069,7 +2197,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       const response = await fetch("/api/products", {
         method: editingProductId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({ ...payload, restaurantSlug: selectedRestaurantSlug })
       });
       if (!response.ok) return;
       resetProductForm();
@@ -2083,7 +2211,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
     if (!deleteProductTarget) return;
     setActionLoading("delete-product", true);
     try {
-      await fetch(`/api/products?id=${encodeURIComponent(deleteProductTarget.id)}`, { method: "DELETE" });
+      await fetch(`/api/products?id=${encodeURIComponent(deleteProductTarget.id)}&restaurant=${encodeURIComponent(selectedRestaurantSlug)}`, { method: "DELETE" });
       setDeleteProductTarget(null);
       if (editingProductId === deleteProductTarget.id) resetProductForm();
       await load();
@@ -2113,7 +2241,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       await fetch("/api/products", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, station: value })
+        body: JSON.stringify({ id, station: value, restaurantSlug: selectedRestaurantSlug })
       });
       await load();
     } finally {
@@ -2127,7 +2255,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       await fetch("/api/product-availability", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product_key: productKey(product.name), stock_state })
+        body: JSON.stringify({ product_key: productKey(product.name), stock_state, restaurantSlug: selectedRestaurantSlug })
       });
       await load();
     } finally {
@@ -2141,12 +2269,12 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       const disabledUntil = mode === "today" ? endOfTodayIstanbul() : null;
       const product_key = productKey(product.name);
       if (mode === null) {
-        await fetch(`/api/product-availability?product_key=${encodeURIComponent(product_key)}`, { method: "DELETE" });
+        await fetch(`/api/product-availability?product_key=${encodeURIComponent(product_key)}&restaurant=${encodeURIComponent(selectedRestaurantSlug)}`, { method: "DELETE" });
       } else {
         await fetch("/api/product-availability", {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ product_key, disabled: true, disabled_mode: mode, disabled_until: disabledUntil })
+          body: JSON.stringify({ product_key, disabled: true, disabled_mode: mode, disabled_until: disabledUntil, restaurantSlug: selectedRestaurantSlug })
         });
       }
       await load();
@@ -2320,7 +2448,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
                       <label className="flex flex-col gap-1">
                         <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Kategori</span>
                         <select disabled={loadingActions["save-product"]} value={productForm.category} onChange={(event) => setProductForm((value) => ({ ...value, category: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3">
-                          {categories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+                          {restaurantCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
                         </select>
                       </label>
                       <label className="flex flex-col gap-1">
@@ -2397,7 +2525,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
         ) : null}
 
         <div className="mt-4 space-y-3">
-          {categories.map((category) => {
+          {restaurantCategories.map((category) => {
             const rows = products.filter((product) => product.category === category.id);
             if (!rows.length) return null;
             const expanded = expandedProductCategories[category.id] ?? false;
@@ -2447,7 +2575,7 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-xl font-bold">Mutfak / Bar Eşleme</h2>
         <div className="mt-4 space-y-4">
-          {categories.map((category) => {
+          {restaurantCategories.map((category) => {
             const rows = products.filter((product) => product.category === category.id);
             if (!rows.length) return null;
             return (
