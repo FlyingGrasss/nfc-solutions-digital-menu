@@ -1,0 +1,5 @@
+Pillow>=12.0
+psycopg[binary]>=3.2
+rapidocr_onnxruntime>=1.2
+requests>=2.32
+selenium>=4.38

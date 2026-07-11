@@ -8,14 +8,65 @@ datasource db {
 
 model RestaurantSettings {
   id           String   @id @default(uuid()) @db.Uuid
+  restaurant_id String?  @db.Uuid
   total_tables Int      @default(16)
   created_at   DateTime @default(now()) @db.Timestamptz
 
+  @@index([restaurant_id])
   @@map("restaurant_settings")
+}
+
+model Restaurant {
+  id               String   @id @default(uuid()) @db.Uuid
+  slug             String   @unique
+  name             String
+  logo             String   @default("")
+  logo_alt         String   @default("")
+  hero_video       String   @default("")
+  phone            String   @default("")
+  landing_heading  String   @default("")
+  hero_config      Json     @default("{}")
+  customer_title   String   @default("")
+  admin_title      String   @default("")
+  meta_description String   @default("")
+  is_default       Boolean  @default(false)
+  created_at       DateTime @default(now()) @db.Timestamptz
+  updated_at       DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([is_default])
+  @@map("restaurants")
+}
+
+model RestaurantCategory {
+  id            String   @id @default(uuid()) @db.Uuid
+  restaurant_id String   @db.Uuid
+  category_id   String
+  label         String
+  image_url     String   @default("")
+  dark          Boolean  @default(false)
+  sort_order    Int      @default(0)
+  created_at    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([restaurant_id, category_id])
+  @@index([restaurant_id, sort_order])
+  @@map("restaurant_categories")
+}
+
+model RestaurantTableKey {
+  id            String   @id @default(uuid()) @db.Uuid
+  restaurant_id String   @db.Uuid
+  table_no      String
+  secret_key    String
+  created_at    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([restaurant_id, table_no])
+  @@index([restaurant_id])
+  @@map("restaurant_table_keys")
 }
 
 model Order {
   id                       String   @id @default(uuid()) @db.Uuid
+  restaurant_id            String?  @db.Uuid
   table_no                 String
   items                    Json     @default("[]")
   pending_additional_items Json?
@@ -27,6 +78,7 @@ model Order {
   created_at               DateTime @default(now()) @db.Timestamptz
   updated_at               DateTime @default(now()) @updatedAt @db.Timestamptz
 
+  @@index([restaurant_id, status, created_at(sort: Desc)])
   @@index([status, created_at(sort: Desc)])
   @@index([table_no, status])
   @@map("orders")
@@ -34,6 +86,7 @@ model Order {
 
 model Product {
   id          String   @id
+  restaurant_id String? @db.Uuid
   name        String
   category    String
   description String   @default("")
@@ -41,25 +94,34 @@ model Product {
   image_url   String   @default("")
   station     String?
   subcategory String?
+  calories    Int      @default(0)
+  protein     Decimal  @default(0) @db.Decimal
+  fat         Decimal  @default(0) @db.Decimal
+  carbohydrates Decimal @default(0) @db.Decimal
+  fiber       Decimal  @default(0) @db.Decimal
   options     Json?
   stock_state String?
   created_at  DateTime @default(now()) @db.Timestamptz
 
+  @@index([restaurant_id, category])
   @@map("products")
 }
 
 model Staff {
   id         String   @id @default(uuid()) @db.Uuid
+  restaurant_id String? @db.Uuid
   name       String
   password   String
   role       String
   created_at DateTime @default(now()) @db.Timestamptz
 
+  @@index([restaurant_id, role])
   @@map("staff")
 }
 
 model OperationLog {
   id          String   @id @default(uuid()) @db.Uuid
+  restaurant_id String? @db.Uuid
   action_type String
   table_no    String?
   amount      Decimal? @db.Decimal
@@ -67,45 +129,85 @@ model OperationLog {
   meta        Json?
   created_at  DateTime @default(now()) @db.Timestamptz
 
+  @@index([restaurant_id, created_at(sort: Desc)])
   @@map("operation_logs")
 }
 
 model DayClosure {
   id        String   @id @default(uuid()) @db.Uuid
-  day_date  DateTime @unique @db.Date
+  restaurant_id String? @db.Uuid
+  day_date  DateTime @db.Date
   closed_at DateTime @default(now()) @db.Timestamptz
 
+  @@unique([restaurant_id, day_date])
+  @@index([day_date])
   @@map("day_closures")
+}
+
+model DailySession {
+  id            String    @id @default(uuid()) @db.Uuid
+  restaurant_id String?   @db.Uuid
+  day_date      DateTime  @db.Date
+  opened_at     DateTime  @default(now()) @db.Timestamptz
+  closed_at     DateTime? @db.Timestamptz
+  note          String?
+
+  @@unique([restaurant_id, day_date])
+  @@index([restaurant_id, day_date])
+  @@map("daily_sessions")
+}
+
+model Expense {
+  id             String   @id @default(uuid()) @db.Uuid
+  restaurant_id  String?  @db.Uuid
+  day_date       DateTime @db.Date
+  category       String
+  description    String   @default("")
+  amount         Decimal  @db.Decimal
+  payment_type   String   @default("cash")
+  staff_name     String?
+  created_at     DateTime @default(now()) @db.Timestamptz
+  updated_at     DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@index([restaurant_id, day_date, created_at(sort: Desc)])
+  @@map("expenses")
 }
 
 model TableGroup {
   id              String   @id @default(uuid()) @db.Uuid
+  restaurant_id   String?  @db.Uuid
   master_table_no String   @default("")
   member_tables   Json     @default("[]")
   created_at      DateTime @default(now()) @db.Timestamptz
 
+  @@index([restaurant_id])
   @@map("table_groups")
 }
 
 model ProductAvailability {
   id             String    @id @default(uuid()) @db.Uuid
-  product_key    String    @unique
+  restaurant_id  String?   @db.Uuid
+  product_key    String
   disabled       Boolean   @default(false)
   disabled_mode  String?
   disabled_until DateTime? @db.Timestamptz
   stock_state    String?
   updated_at     DateTime  @default(now()) @updatedAt @db.Timestamptz
 
+  @@unique([restaurant_id, product_key])
+  @@index([restaurant_id])
   @@map("product_availability")
 }
 
 model PushSubscription {
   id         String   @id @default(uuid()) @db.Uuid
+  restaurant_id String? @db.Uuid
   endpoint   String   @unique
   keys       Json     @default("{}")
   user_agent String?
   created_at DateTime @default(now()) @db.Timestamptz
   updated_at DateTime @default(now()) @updatedAt @db.Timestamptz
 
+  @@index([restaurant_id])
   @@map("push_subscriptions")
 }

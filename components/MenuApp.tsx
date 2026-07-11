@@ -1,24 +1,42 @@
-"use client";
+﻿"use client";
 
 import Image from "next/image";
 import { Check, ChevronDown, Minus, Plus, ShoppingBag, Trash2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  categories,
+  categories as fallbackCategories,
   products as defaultProducts,
-  restaurant,
+  restaurant as fallbackRestaurant,
 } from "@/lib/menu-data";
-import type { OptionGroup, Order, OrderItem, Product } from "@/lib/types";
+import type { OptionGroup, Order, OrderItem, Product, RestaurantConfig } from "@/lib/types";
 import { cn, currency, isAvailabilityDisabled } from "@/lib/utils";
 
 type CartItem = OrderItem & { key: string };
 
-export function MenuApp({ initialTable, canOrder = false }: { initialTable?: string, canOrder?: boolean }) {
-  const [activeCategory, setActiveCategory] = useState(categories[0]?.id ?? "");
-  const [menuProducts, setMenuProducts] = useState<Product[]>(defaultProducts);
+export function MenuApp({
+  initialTable,
+  canOrder = false,
+  restaurantSlug,
+  initialConfig,
+  initialProducts
+}: {
+  initialTable?: string;
+  canOrder?: boolean;
+  restaurantSlug?: string;
+  initialConfig?: RestaurantConfig;
+  initialProducts?: Product[];
+}) {
+  const startingConfig = initialConfig ?? { restaurant: fallbackRestaurant, categories: fallbackCategories };
+  const [config, setConfig] = useState<RestaurantConfig>(startingConfig);
+  const categories = config.categories;
+  const restaurant = config.restaurant;
+  const [activeCategory, setActiveCategory] = useState(startingConfig.categories[0]?.id ?? "");
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [menuProducts, setMenuProducts] = useState<Product[]>(initialProducts?.length ? initialProducts : defaultProducts);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [manualTable, setManualTable] = useState("");
   const [confirmedManualTable, setConfirmedManualTable] = useState("");
+  const [queryCanOrder, setQueryCanOrder] = useState(false);
   const [drawer, setDrawer] = useState<"closed" | "review" | "success">("closed");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -32,28 +50,94 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
   const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
   const tableNo = initialTable ?? confirmedManualTable;
+  const canSubmitOrder = canOrder || queryCanOrder;
+
+  useEffect(() => {
+    if (initialTable || typeof window === "undefined") return;
+    const table = new URLSearchParams(window.location.search).get("table")?.trim();
+    if (!table) return;
+    setConfirmedManualTable(table);
+    setQueryCanOrder(true);
+  }, [initialTable]);
+
+  useEffect(() => {
+    if (!initialConfig) return;
+    setConfig(initialConfig);
+    setActiveCategory((current) => initialConfig.categories.some((category) => category.id === current) ? current : initialConfig.categories[0]?.id ?? "");
+  }, [initialConfig]);
+
+  useEffect(() => {
+    if (initialProducts?.length) setMenuProducts(initialProducts);
+  }, [initialProducts]);
+
+  useEffect(() => {
+    if (!categories.length || typeof window === "undefined") return;
+    let frame = 0;
+    const updateActiveCategory = () => {
+      frame = 0;
+      const marker = Math.min(window.innerHeight * 0.35, 260);
+      let current = categories[0]?.id ?? "";
+      for (const category of categories) {
+        const node = document.getElementById(category.id) ?? sectionRefs.current[category.id];
+        if (!node) continue;
+        if (node.getBoundingClientRect().top <= marker) current = category.id;
+      }
+      if (current) setActiveCategory((value) => value === current ? value : current);
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = window.requestAnimationFrame(updateActiveCategory);
+    };
+    updateActiveCategory();
+    const interval = window.setInterval(updateActiveCategory, 250);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.clearInterval(interval);
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [categories]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const params = restaurantSlug ? `?restaurant=${encodeURIComponent(restaurantSlug)}` : "";
+    fetch(`/api/restaurant${params}`)
+      .then((response) => response.json())
+      .then((json: RestaurantConfig) => {
+        if (cancelled) return;
+        setConfig(json);
+        setActiveCategory((current) => json.categories.some((category) => category.id === current) ? current : json.categories[0]?.id ?? "");
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [restaurantSlug]);
 
   // Fetch products from DB (live stock/availability)
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/products")
+    const params = restaurantSlug ? `?restaurant=${encodeURIComponent(restaurantSlug)}` : "";
+    fetch(`/api/products${params}`)
       .then((response) => response.json())
       .then((json: { products?: Product[] }) => {
         if (!cancelled && json.products?.length) setMenuProducts(json.products);
       })
       .catch(() => undefined);
     return () => { cancelled = true; };
-  }, []);
+  }, [restaurantSlug]);
 
   // Fetch active orders for this table (so they persist across refreshes)
   const fetchTableOrders = useCallback(async (tbl: string) => {
     try {
-      const res = await fetch(`/api/orders?active=1&table_no=${encodeURIComponent(tbl)}`);
+      const params = new URLSearchParams({ active: "1", table_no: tbl });
+      if (restaurantSlug) params.set("restaurant", restaurantSlug);
+      const res = await fetch(`/api/orders?${params.toString()}`);
       if (!res.ok) return;
       const data = await res.json() as { orders?: Order[] };
       if (data.orders) setPlacedOrders(data.orders);
     } catch { /* ignore */ }
-  }, []);
+  }, [restaurantSlug]);
 
   useEffect(() => {
     if (tableNo) fetchTableOrders(tableNo);
@@ -134,6 +218,15 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
   const phoneHref = restaurant.contact.phone
     ? `tel:${restaurant.contact.phone.replace(/\s+/g, "")}`
     : "#";
+  const heroBackground = restaurant.hero.backgroundImage || categories[0]?.image || restaurant.logo;
+  const heroButtons = restaurant.hero.buttons.length
+    ? restaurant.hero.buttons
+    : categories.slice(0, 3).map((category, index) => ({
+      label: category.label,
+      kind: "category" as const,
+      target: category.id,
+      variant: index === 1 ? "secondary" as const : "primary" as const
+    }));
 
   const submitOrder = async () => {
     if (!tableNo || cart.length === 0) return;
@@ -146,6 +239,7 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
         body: JSON.stringify({
           table_no: tableNo,
           items: cart.map(({ key: _key, ...item }) => item),
+          restaurantSlug,
         }),
       });
       if (!response.ok) {
@@ -181,26 +275,28 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
   return (
     <div className="min-h-screen pb-28">
       <section
-        aria-label="Pizza Venedik"
+        aria-label={restaurant.name}
         className="relative isolate overflow-hidden text-white"
       >
         <Image
-          src={categories[0].image}
+          src={heroBackground}
           alt=""
           fill
           priority
           className="object-cover"
         />
-        <video
-          src={restaurant.heroVideo}
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="auto"
-          aria-hidden="true"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
+        {restaurant.heroVideo ? (
+          <video
+            src={restaurant.heroVideo}
+            autoPlay
+            muted
+            loop
+            playsInline
+            preload="auto"
+            aria-hidden="true"
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        ) : null}
         <div
           aria-hidden="true"
           className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(0,0,0,0.55)_0%,rgba(0,0,0,0.78)_60%,rgba(0,0,0,0.92)_100%)]"
@@ -225,53 +321,80 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
                 className="h-auto w-52 drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)]"
               />
             </div>
-            <p className="mt-5 text-[0.7rem] font-medium uppercase tracking-[0.42em] text-white/80">
-              İzmir · 1979'dan Beri
-            </p>
+            {restaurant.hero.eyebrow ? (
+              <p className="mt-5 text-[0.7rem] font-medium uppercase tracking-[0.42em] text-white/80">
+                {restaurant.hero.eyebrow}
+              </p>
+            ) : null}
           </div>
           <nav
-            aria-label="Pizza Venedik menü"
+            aria-label={`${restaurant.name} menu`}
             className="flex w-full flex-col gap-3"
           >
-            <button
-              type="button"
-              onClick={() => scrollTo("Pizzalar")}
-              className="block w-full rounded-2xl bg-[oklch(0.42_0.13_25)]/95 px-6 py-4 text-center ring-1 ring-white/15 backdrop-blur-md transition-all active:scale-[0.98]"
-            >
-              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
-                PİZZALAR
-              </span>
-            </button>
-            <a
-              href={phoneHref}
-              className="block w-full rounded-2xl bg-white/10 px-6 py-4 text-center ring-1 ring-white/20 backdrop-blur-md transition-all active:scale-[0.98]"
-            >
-              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
-                REZERVASYON
-              </span>
-            </a>
-            <button
-              type="button"
-              onClick={() => scrollTo("İçecekler")}
-              className="block w-full rounded-2xl bg-[oklch(0.42_0.13_25)]/80 px-6 py-4 text-center ring-1 ring-white/15 backdrop-blur-md transition-all active:scale-[0.98]"
-            >
-              <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
-                İÇECEKLER
-              </span>
-            </button>
+            {heroButtons.map((button, index) => {
+              const className = cn(
+                "block w-full rounded-2xl px-6 py-4 text-center ring-1 backdrop-blur-md transition-all active:scale-[0.98]",
+                button.variant === "secondary"
+                  ? "bg-white/10 ring-white/20"
+                  : index === 0
+                    ? "bg-[oklch(0.42_0.13_25)]/95 ring-white/15"
+                    : "bg-[oklch(0.42_0.13_25)]/80 ring-white/15",
+              );
+              const label = (
+                <span className="font-display text-sm font-medium tracking-[0.32em] text-white">
+                  {button.label.toLocaleUpperCase("tr-TR")}
+                </span>
+              );
+              if (button.kind === "category") {
+                return (
+                  <button
+                    key={`${button.kind}-${button.target}-${index}`}
+                    type="button"
+                    onClick={() => scrollTo(button.target)}
+                    className={className}
+                  >
+                    {label}
+                  </button>
+                );
+              }
+              if (button.kind === "link") {
+                return (
+                  <a
+                    key={`${button.kind}-${button.href}-${index}`}
+                    href={button.href}
+                    className={className}
+                  >
+                    {label}
+                  </a>
+                );
+              }
+              return (
+                <a
+                  key={`${button.kind}-${index}`}
+                  href={phoneHref}
+                  className={className}
+                >
+                  {label}
+                </a>
+              );
+            })}
           </nav>
-          <p className="mt-6 text-center text-[0.65rem] uppercase tracking-[0.25em] text-white/60">
-            NFC/QR Menü · Masada Sipariş
-          </p>
-          <div className="mt-auto flex w-full flex-col items-center gap-2 pt-8">
-            <a
-              href={phoneHref}
-              aria-label="İletişim için telefon numarasını ara"
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-medium text-white/90 ring-1 ring-white/20 transition active:scale-[0.98]"
-            >
-              İletişim
-            </a>
-          </div>
+          {restaurant.hero.footer ? (
+            <p className="mt-6 text-center text-[0.65rem] uppercase tracking-[0.25em] text-white/60">
+              {restaurant.hero.footer}
+            </p>
+          ) : null}
+          {restaurant.contact.phone ? (
+            <div className="mt-auto flex w-full flex-col items-center gap-2 pt-8">
+              <a
+                href={phoneHref}
+                aria-label="İletişim için telefon numarasını ara"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[12px] font-medium text-white/90 ring-1 ring-white/20 transition active:scale-[0.98]"
+              >
+                İletişim
+              </a>
+            </div>
+          ) : null}
         </div>
       </section>
       <section className="relative z-10 mt-10 px-4">
@@ -300,29 +423,58 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
       </section>
 
       <nav className="sticky top-0 z-30 mt-6 border-b border-primary/15 bg-background/95 backdrop-blur">
-        <div className="no-scrollbar mx-auto flex max-w-5xl gap-2 overflow-x-auto px-4 py-3">
-          {categories.map((category) => (
-            <button
-              key={category.id}
-              onClick={() => scrollTo(category.id)}
-              className={cn(
-                "shrink-0 rounded-full border px-5 py-2 font-display text-sm font-semibold uppercase tracking-wider transition",
-                activeCategory === category.id
-                  ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-warm)]"
-                  : "border-primary/25 bg-card text-primary hover:border-primary/50",
-              )}
-            >
-              {category.label}
-            </button>
-          ))}
+        <div className="relative mx-auto max-w-5xl px-4 py-2">
+          <button
+            type="button"
+            onClick={() => setCategoriesOpen((value) => !value)}
+            className="mx-auto flex h-11 max-w-full items-center justify-center gap-2 rounded-full border border-primary/20 bg-card px-5 font-display text-sm font-semibold uppercase tracking-wider text-primary shadow-sm transition active:scale-[0.98]"
+          >
+            <span className="truncate">
+              {categories.find((category) => category.id === activeCategory)?.label ?? "Kategoriler"}
+            </span>
+            <ChevronDown className={cn("h-4 w-4 transition", categoriesOpen && "rotate-180")} />
+          </button>
+
+          <div
+            className={cn(
+              "absolute left-4 right-4 top-full z-40 mt-2 max-h-[55vh] overflow-y-auto rounded-2xl border border-primary/15 bg-background/98 p-3 shadow-2xl backdrop-blur transition-all duration-300",
+              categoriesOpen
+                ? "translate-y-0 opacity-100"
+                : "pointer-events-none -translate-y-2 opacity-0"
+            )}
+          >
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                {categories.map((category) => (
+                  <button
+                    key={category.id}
+                    type="button"
+                    onClick={() => {
+                      scrollTo(category.id);
+                      setCategoriesOpen(false);
+                    }}
+                    className={cn(
+                      "min-h-10 rounded-full border px-3 py-2 font-display text-xs font-semibold uppercase tracking-wider transition",
+                      activeCategory === category.id
+                        ? "border-primary bg-primary text-primary-foreground shadow-[var(--shadow-warm)]"
+                        : "border-primary/25 bg-card text-primary hover:border-primary/50",
+                    )}
+                  >
+                    {category.label}
+                  </button>
+                ))}
+              </div>
+          </div>
         </div>
       </nav>
-
       <main className="mx-auto max-w-5xl space-y-10 px-4 pt-6">
         {categories.map((category) => {
           const rows = groupedProducts.get(category.id) ?? [];
+          const isDrinksCategory = `${category.id} ${category.label}`.toLocaleLowerCase("tr-TR").includes("icecek")
+            || `${category.id} ${category.label}`.toLocaleLowerCase("tr-TR").includes("içecek");
+          const isCollapsibleCategory = category.dark || isDrinksCategory;
           return (
             <section
+              id={category.id}
               key={category.id}
               ref={(node) => {
                 sectionRefs.current[category.id] = node;
@@ -361,12 +513,12 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
                 </div>
                 <div
                   className={
-                    category.dark
+                    isCollapsibleCategory
                       ? "space-y-6"
                       : "grid grid-cols-1 gap-4 sm:grid-cols-2"
                   }
                 >
-                  {category.dark
+                  {isCollapsibleCategory
                     ? groupProductsBySubcategory(rows).map((group) => {
                         const key = `${category.id}:${group.label}`;
                         const expanded = expandedSubcategories[key] ?? false;
@@ -380,12 +532,23 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
                                   [key]: !expanded,
                                 }))
                               }
-                              className="flex w-full items-center justify-between gap-3 rounded-2xl border border-[#E8B4A0]/15 bg-[#4A1620] px-4 py-3 text-left"
+                              className={cn(
+                                "flex w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-left",
+                                category.dark
+                                  ? "border-[#E8B4A0]/15 bg-[#4A1620]"
+                                  : "border-primary/15 bg-secondary/40"
+                              )}
                             >
-                              <span className="font-display text-base font-bold uppercase tracking-wider text-[#F5E6D3]">
+                              <span className={cn(
+                                "font-display text-base font-bold uppercase tracking-wider",
+                                category.dark ? "text-[#F5E6D3]" : "text-primary"
+                              )}>
                                 {group.label}
                               </span>
-                              <span className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#E8B4A0]/80">
+                              <span className={cn(
+                                "flex items-center gap-2 text-xs font-bold uppercase tracking-wider",
+                                category.dark ? "text-[#E8B4A0]/80" : "text-muted-foreground"
+                              )}>
                                 {group.products.length}
                                 {expanded ? (
                                   <Minus className="h-4 w-4" />
@@ -394,23 +557,30 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
                                 )}
                               </span>
                             </button>
-                            {expanded ? (
-                              <div className="space-y-3">
-                                {group.products.map((product) => (
-                                  <ProductCard
-                                    key={product.id}
-                                    product={product}
-                                    compact
-                                    cartQuantity={cart
-                                      .filter(
-                                        (item) => item.productId === product.id,
-                                      )
-                                      .reduce((sum, item) => sum + item.qty, 0)}
-                                    onAdd={addToCart}
-                                  />
-                                ))}
+                            <div
+                              className={cn(
+                                "grid transition-[grid-template-rows,opacity] duration-300 ease-out",
+                                expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                              )}
+                            >
+                              <div className="min-h-0 overflow-hidden">
+                                <div className="space-y-3">
+                                  {group.products.map((product) => (
+                                    <ProductCard
+                                      key={product.id}
+                                      product={product}
+                                      compact
+                                      cartQuantity={cart
+                                        .filter(
+                                          (item) => item.productId === product.id,
+                                        )
+                                        .reduce((sum, item) => sum + item.qty, 0)}
+                                      onAdd={addToCart}
+                                    />
+                                  ))}
+                                </div>
                               </div>
-                            ) : null}
+                            </div>
                           </section>
                         );
                       })
@@ -562,7 +732,7 @@ export function MenuApp({ initialTable, canOrder = false }: { initialTable?: str
         onRemove={removeItem}
         onSubmit={submitOrder}
         error={submitError}
-        canOrder={canOrder}
+        canOrder={canSubmitOrder}
         onOrderDisabled={() => setShowOrderDisabledWarning(true)}
         placedOrders={placedOrders}
         menuProducts={menuProducts}
@@ -580,6 +750,21 @@ function groupProductsBySubcategory(products: Product[]) {
     groups.set(label, [...(groups.get(label) ?? []), product]);
   }
   return Array.from(groups, ([label, products]) => ({ label, products }));
+}
+
+function hasNutrition(product: Product) {
+  const nutrition = product.nutrition;
+  return Boolean(nutrition && (
+    nutrition.calories
+    || nutrition.protein
+    || nutrition.fat
+    || nutrition.carbohydrates
+    || nutrition.fiber
+  ));
+}
+
+function formatMacro(value: number) {
+  return Number.isInteger(value) ? String(value) : value.toFixed(1);
 }
 
 function ProductCard({
@@ -724,6 +909,15 @@ function ProductCard({
             >
               {product.description}
             </p>
+            {hasNutrition(product) ? (
+              <div className="mt-3 flex flex-wrap gap-1.5 text-[11px] font-semibold text-muted-foreground">
+                <span className="rounded-full bg-secondary px-2 py-1">{product.nutrition.calories} Kalori</span>
+                <span className="rounded-full bg-secondary px-2 py-1">P {formatMacro(product.nutrition.protein)}g</span>
+                <span className="rounded-full bg-secondary px-2 py-1">Y {formatMacro(product.nutrition.fat)}g</span>
+                <span className="rounded-full bg-secondary px-2 py-1">K {formatMacro(product.nutrition.carbohydrates)}g</span>
+                <span className="rounded-full bg-secondary px-2 py-1">Lif {formatMacro(product.nutrition.fiber)}g</span>
+              </div>
+            ) : null}
           </div>
 
           {product.options?.map((group) => (
@@ -1126,3 +1320,4 @@ function CartDrawer({
     </div>
   );
 }
+

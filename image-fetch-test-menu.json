@@ -1,0 +1,36 @@
+{
+  "test-starters": {
+    "name": "Test Başlangıçlar",
+    "no": 1,
+    "visible_on_qr": true,
+    "products": {
+      "gyoza": {
+        "name": "Gyoza",
+        "price": 250,
+        "visible_on_qr": true
+      },
+      "edamame": {
+        "name": "Edamame",
+        "price": 180,
+        "visible_on_qr": true
+      }
+    }
+  },
+  "test-main": {
+    "name": "Test Ana Yemekler",
+    "no": 2,
+    "visible_on_qr": true,
+    "products": {
+      "teriyaki-chicken": {
+        "name": "Teriyaki Tavuk",
+        "price": 420,
+        "visible_on_qr": true
+      },
+      "salmon-roll": {
+        "name": "Somon Roll",
+        "price": 360,
+        "visible_on_qr": true
+      }
+    }
+  }
+}

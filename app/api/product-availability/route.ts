@@ -5,8 +5,9 @@ import type { AvailabilityMode, StockState } from "@/lib/types";
 const stockStates: Array<StockState | null> = ["in_stock", "low", "out", null];
 const modes: AvailabilityMode[] = ["today", "forever", "until", null];
 
-export async function GET() {
-  const availability = await listProductAvailability();
+export async function GET(request: NextRequest) {
+  const restaurant = new URL(request.url).searchParams.get("restaurant");
+  const availability = await listProductAvailability(restaurant);
   return NextResponse.json({ availability });
 }
 
@@ -17,6 +18,7 @@ export async function PATCH(request: NextRequest) {
     disabled_mode?: AvailabilityMode;
     disabled_until?: string | null;
     stock_state?: StockState | null;
+    restaurantSlug?: string | null;
   };
   if (!body.product_key) return NextResponse.json({ error: "Ürün anahtarı gerekli." }, { status: 400 });
   if (body.stock_state !== undefined && !stockStates.includes(body.stock_state)) {
@@ -30,14 +32,15 @@ export async function PATCH(request: NextRequest) {
     disabled_mode: body.disabled_mode,
     disabled_until: body.disabled_until,
     stock_state: body.stock_state
-  });
+  }, body.restaurantSlug);
   return NextResponse.json({ availability });
 }
 
 export async function DELETE(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const productKey = searchParams.get("product_key");
+  const restaurant = searchParams.get("restaurant");
   if (!productKey) return NextResponse.json({ error: "Ürün anahtarı gerekli." }, { status: 400 });
-  await clearProductAvailability(productKey);
+  await clearProductAvailability(productKey, restaurant);
   return NextResponse.json({ ok: true });
 }

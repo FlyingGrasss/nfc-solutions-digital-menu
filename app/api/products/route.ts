@@ -5,8 +5,9 @@ import { productKey } from "@/lib/utils";
 
 const stockStates: Array<StockState | null> = ["in_stock", "low", "out", null];
 
-export async function GET() {
-  const products = await listProducts();
+export async function GET(request: NextRequest) {
+  const restaurant = new URL(request.url).searchParams.get("restaurant");
+  const products = await listProducts(restaurant);
   return NextResponse.json({ products });
 }
 
@@ -30,7 +31,7 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ error: "Geçersiz stok durumu." }, { status: 400 });
   }
 
-  if (body.category || body.description !== undefined || body.price !== undefined || body.image || body.subcategory !== undefined) {
+  if (body.category || body.description !== undefined || body.price !== undefined || body.image || body.subcategory !== undefined || body.nutrition !== undefined) {
     const product = normalizeProductBody(body);
     if (!product.ok) return NextResponse.json({ error: product.error }, { status: 400 });
     const row = await upsertProduct(product.value);
@@ -65,6 +66,7 @@ function normalizeProductBody(body: Partial<Product>): { ok: true; value: Produc
   if (!id || !name || !category || !image) return { ok: false, error: "Ad, kategori ve görsel gerekli." };
   if (!Number.isFinite(price) || price < 0) return { ok: false, error: "Geçerli fiyat gerekli." };
   const station = body.station === "kitchen" || body.station === "bar" ? body.station : null;
+  const nutrition = normalizeNutrition(body.nutrition);
   return {
     ok: true,
     value: {
@@ -76,9 +78,24 @@ function normalizeProductBody(body: Partial<Product>): { ok: true; value: Produc
       image,
       station,
       subcategory: body.subcategory?.trim() || undefined,
+      nutrition,
       options: body.options,
       stockState: body.stockState ?? null,
       availability: null
     }
+  };
+}
+
+function normalizeNutrition(value: Partial<Product["nutrition"]> | undefined): Product["nutrition"] {
+  const numberValue = (input: unknown) => {
+    const parsed = Number(input);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+  };
+  return {
+    calories: Math.round(numberValue(value?.calories)),
+    protein: numberValue(value?.protein),
+    fat: numberValue(value?.fat),
+    carbohydrates: numberValue(value?.carbohydrates),
+    fiber: numberValue(value?.fiber)
   };
 }

@@ -22,7 +22,7 @@ export function LoginForm() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, password, next: searchParams.get("next") })
     });
-    const json = (await response.json()) as { error?: string; next?: string };
+    const json = (await response.json().catch(() => ({}))) as { error?: string; next?: string };
     setLoading(false);
     if (!response.ok) {
       setError(json.error ?? "Giriş başarısız.");

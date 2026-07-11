@@ -1,16 +1,17 @@
 "use client";
 
 import Image from "next/image";
-import { BarChart3, Bell, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
+import { ArrowRightLeft, BarChart3, Bell, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { categories, restaurant } from "@/lib/menu-data";
-import type { ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, StaffMember, StaffRole, StockState, TableGroup } from "@/lib/types";
+import type { Expense, ExpensePaymentType, HeroButton, ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, RestaurantConfig, StaffMember, StaffRole, StockState, TableGroup } from "@/lib/types";
 import { cn, currency, displayTime, isAvailabilityDisabled, productKey, todayRangeIstanbul } from "@/lib/utils";
 
 const statusMeta: Record<OrderStatus | "empty", { label: string; card: string; chip: string }> = {
   empty: { label: "Boş", card: "border-border bg-card", chip: "bg-muted text-muted-foreground" },
   new: { label: "Yeni sipariş", card: "border-[color:var(--success)] bg-[color:var(--success)]/10 ring-2 ring-[color:var(--success)]/25", chip: "bg-[color:var(--success)] text-[color:var(--success-foreground)]" },
   approved: { label: "Hazırlanıyor", card: "border-primary bg-primary/10 ring-2 ring-primary/25", chip: "bg-primary text-primary-foreground" },
+  ready: { label: "Mutfakta hazır", card: "border-sky-500/60 bg-sky-500/10 ring-2 ring-sky-500/20", chip: "bg-sky-500 text-white" },
   served: { label: "Servis edildi", card: "border-amber-500/50 bg-amber-500/10 ring-2 ring-amber-500/20", chip: "bg-amber-500 text-white" },
   paid: { label: "Ödeme alındı", card: "border-muted-foreground/40 bg-muted/60", chip: "bg-muted-foreground/80 text-background" },
   completed: { label: "Tamamlandı", card: "border-border bg-card", chip: "bg-muted text-muted-foreground" },
@@ -56,6 +57,37 @@ type ProductForm = {
   price: string;
   image: string;
   station: "" | "kitchen" | "bar";
+  nutrition: {
+    calories: string;
+    protein: string;
+    fat: string;
+    carbohydrates: string;
+    fiber: string;
+  };
+};
+
+type EditableHeroButton = {
+  label: string;
+  kind: HeroButton["kind"];
+  target: string;
+  href: string;
+  variant: "primary" | "secondary";
+};
+
+type RestaurantForm = {
+  name: string;
+  logo: string;
+  logoAlt: string;
+  heroVideo: string;
+  phone: string;
+  landingHeading: string;
+  metaDescription: string;
+  hero: {
+    eyebrow: string;
+    footer: string;
+    backgroundImage: string;
+    buttons: EditableHeroButton[];
+  };
 };
 
 const emptyProductForm = (): ProductForm => ({
@@ -65,8 +97,39 @@ const emptyProductForm = (): ProductForm => ({
   subcategory: "",
   description: "",
   price: "",
-  image: "/assets/cat-icecekler-D4l-KuuT.jpg",
-  station: ""
+  image: "",
+  station: "",
+  nutrition: {
+    calories: "",
+    protein: "",
+    fat: "",
+    carbohydrates: "",
+    fiber: ""
+  }
+});
+
+const toEditableHeroButton = (button?: HeroButton): EditableHeroButton => ({
+  label: button?.label ?? "",
+  kind: button?.kind ?? "category",
+  target: button?.kind === "category" ? button.target : "",
+  href: button?.kind === "link" ? button.href : "",
+  variant: button?.variant ?? "primary"
+});
+
+const restaurantFormFromConfig = (config: RestaurantConfig): RestaurantForm => ({
+  name: config.restaurant.name,
+  logo: config.restaurant.logo,
+  logoAlt: config.restaurant.logoAlt,
+  heroVideo: config.restaurant.heroVideo,
+  phone: config.restaurant.contact.phone,
+  landingHeading: config.restaurant.landing.heading,
+  metaDescription: config.restaurant.metaDescription,
+  hero: {
+    eyebrow: config.restaurant.hero.eyebrow,
+    footer: config.restaurant.hero.footer,
+    backgroundImage: config.restaurant.hero.backgroundImage ?? "",
+    buttons: [0, 1, 2].map((index) => toEditableHeroButton(config.restaurant.hero.buttons[index]))
+  }
 });
 
 export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
@@ -85,6 +148,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const [products, setProducts] = useState<Product[]>([]);
   const [serviceTarget, setServiceTarget] = useState<ServiceTarget | null>(null);
   const [paymentRequest, setPaymentRequest] = useState<PaymentRequest | null>(null);
+  const [moveRequest, setMoveRequest] = useState<{ from: string; to: string } | null>(null);
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
 
   const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
@@ -113,7 +177,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
     const source = new EventSource("/api/orders/events");
     source.addEventListener("orders", () => {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("Yeni sipariş", { body: "Sipariş panelini kontrol edin.", icon: "/assets/logo-bi-urla-DBK8QfSV.png" });
+        new Notification("Yeni sipariş", { body: "Sipariş panelini kontrol edin.", icon: "/og-image.jpg" });
       }
       load();
     });
@@ -141,7 +205,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
         const pending = memberOrders.flatMap((order) => (order.pending_additional_items ?? []).map((item) => ({ ...item, id: `${order.id}:${item.id}` })));
         const payments = memberOrders.flatMap((order) => order.payments);
         const statuses = new Set(memberOrders.map((order) => order.status));
-        const status: OrderStatus = statuses.has("new") ? "new" : statuses.has("approved") ? "approved" : statuses.has("served") ? "served" : statuses.has("paid") ? "paid" : memberOrders[0].status;
+        const status: OrderStatus = statuses.has("new") ? "new" : statuses.has("approved") ? "approved" : statuses.has("ready") ? "ready" : statuses.has("served") ? "served" : statuses.has("paid") ? "paid" : memberOrders[0].status;
         return {
           group,
           memberOrderIds: memberOrders.map((order) => order.id),
@@ -190,7 +254,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
         const allPayments = tableOrders.flatMap((o) => o.payments);
         const totalAmount = tableOrders.reduce((sum, o) => sum + Number(o.total), 0);
         const statuses = new Set(tableOrders.map((o) => o.status));
-        const mergedStatus: OrderStatus = statuses.has("new") ? "new" : statuses.has("approved") ? "approved" : statuses.has("served") ? "served" : statuses.has("paid") ? "paid" : newest.status;
+        const mergedStatus: OrderStatus = statuses.has("new") ? "new" : statuses.has("approved") ? "approved" : statuses.has("ready") ? "ready" : statuses.has("served") ? "served" : statuses.has("paid") ? "paid" : newest.status;
         const merged: Order = {
           ...newest,
           items: allItems,
@@ -218,6 +282,12 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
   const updateOrder = async (id: string, body: unknown) => {
     const actionKey = `order-status-${id}`;
     setActionLoading(actionKey, true);
+    if (body && typeof body === "object" && "status" in body) {
+      const status = (body as { status?: OrderStatus }).status;
+      if (status) {
+        setOrders((current) => current.map((order) => order.id === id ? { ...order, status, updated_at: new Date().toISOString() } : order));
+      }
+    }
     try {
       await fetch(`/api/orders/${id}`, {
         method: "PATCH",
@@ -451,6 +521,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
 
   const addServiceProduct = async (product: Product) => {
     if (!serviceTarget) return;
+    const target = serviceTarget;
     const item: OrderItem = {
       id: product.id,
       productId: product.id,
@@ -460,12 +531,56 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
       category: product.category,
       station: product.station
     };
+    setServiceTarget(null);
+    setOrders((current) => {
+      const existing = current.find((order) => order.table_no === target.table_no && ["new", "approved", "ready", "served"].includes(order.status));
+      const optimisticItem = { ...item, id: `${item.id}:optimistic:${Date.now()}` };
+      if (!existing) {
+        return [{
+          id: `optimistic:${Date.now()}`,
+          table_no: target.table_no,
+          items: [optimisticItem],
+          pending_additional_items: null,
+          status: "new",
+          total: item.price,
+          payments: [],
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        }, ...current];
+      }
+      return current.map((order) => order.id === existing.id ? {
+        ...order,
+        items: [...order.items, optimisticItem],
+        total: Number((order.total + item.price).toFixed(2)),
+        updated_at: new Date().toISOString()
+      } : order);
+    });
     await fetch("/api/table-items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ table_no: serviceTarget.table_no, items: [item] })
+      body: JSON.stringify({ table_no: target.table_no, items: [item] })
     });
     await load();
+  };
+
+  const submitMoveTable = async () => {
+    if (!moveRequest?.from || !moveRequest.to.trim()) return;
+    const from = moveRequest.from;
+    const to = moveRequest.to.trim();
+    setMoveRequest(null);
+    setSelectedTable(null);
+    setActionLoading(`move-table-${from}`, true);
+    try {
+      await fetch("/api/tables/move", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ from_table_no: from, to_table_no: to })
+      });
+      await load();
+      setSelectedTable(to);
+    } finally {
+      setActionLoading(`move-table-${from}`, false);
+    }
   };
 
   const enableNotifications = async () => {
@@ -640,6 +755,7 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           }}
           onItem={mutateItem}
           onAddService={() => openServiceForTable(selectedOrder.table_no)}
+          onMove={() => setMoveRequest({ from: selectedOrder.table_no, to: "" })}
           loadingActions={loadingActions}
         />
       ) : null}
@@ -676,6 +792,15 @@ export function AdminApp({ role = "admin" }: { role?: StaffRole }) {
           products={products}
           onClose={() => setServiceTarget(null)}
           onAdd={addServiceProduct}
+        />
+      ) : null}
+
+      {moveRequest ? (
+        <MoveTableModal
+          request={moveRequest}
+          onChange={(to) => setMoveRequest((current) => current ? { ...current, to } : current)}
+          onClose={() => setMoveRequest(null)}
+          onSubmit={submitMoveTable}
         />
       ) : null}
     </div>
@@ -733,14 +858,51 @@ function StationOrders({ orders, station, loading, onStatus }: { orders: Order[]
                 </button>
               ) : null}
               {order.status === "approved" ? (
-                <button onClick={() => onStatus(order.id, "served")} className="mt-4 h-11 w-full rounded-xl bg-amber-500 text-sm font-bold text-white">
-                  Servis Edildi
+                <button onClick={() => onStatus(order.id, "ready")} className="mt-4 h-11 w-full rounded-xl bg-sky-500 text-sm font-bold text-white">
+                  Mutfakta Hazır
                 </button>
               ) : null}
             </article>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function MoveTableModal({
+  request,
+  onChange,
+  onClose,
+  onSubmit
+}: {
+  request: { from: string; to: string };
+  onChange: (to: string) => void;
+  onClose: () => void;
+  onSubmit: () => void;
+}) {
+  return (
+    <div className="fixed inset-0 z-[80] flex items-end bg-black/50 sm:items-center sm:justify-center">
+      <button className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Kapat" />
+      <article className="relative w-full rounded-t-3xl bg-card p-5 shadow-2xl sm:max-w-sm sm:rounded-3xl">
+        <header className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Masa Taşı</p>
+            <h2 className="mt-1 font-display text-3xl font-bold text-primary">Masa {request.from}</h2>
+          </div>
+          <button onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-full bg-secondary" aria-label="Kapat">
+            <X className="h-5 w-5" />
+          </button>
+        </header>
+        <label className="mt-5 grid gap-2">
+          <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Yeni masa</span>
+          <input autoFocus value={request.to} onChange={(event) => onChange(event.target.value)} className="h-12 rounded-xl border border-border bg-background px-3 text-lg font-bold outline-none focus:border-primary" />
+        </label>
+        <div className="mt-5 grid grid-cols-2 gap-2">
+          <button onClick={onClose} className="h-12 rounded-xl bg-secondary text-sm font-bold text-foreground">Vazgeç</button>
+          <button onClick={onSubmit} disabled={!request.to.trim() || request.to.trim() === request.from} className="h-12 rounded-xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-40">Taşı</button>
+        </div>
+      </article>
     </div>
   );
 }
@@ -898,11 +1060,7 @@ function AddServiceModal({
 
   const add = async (product: Product) => {
     setAddingId(product.id);
-    try {
-      await onAdd(product);
-    } finally {
-      setAddingId(null);
-    }
+    await onAdd(product);
   };
 
   return (
@@ -988,6 +1146,7 @@ function OrderSheet({
   onUndoPayment,
   onItem,
   onAddService,
+  onMove,
   groupId,
   loadingActions = {}
 }: {
@@ -1000,6 +1159,7 @@ function OrderSheet({
   onUndoPayment?: () => void;
   onItem: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
   onAddService?: () => void;
+  onMove?: () => void;
   groupId?: string;
   loadingActions?: Record<string, boolean>;
 }) {
@@ -1077,7 +1237,9 @@ function OrderSheet({
           <div className="grid grid-cols-2 gap-2">
             {order.status === "new" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Onayla" onClick={() => onStatus("approved")} className="bg-primary text-primary-foreground" loading={isStatusLoading} /> : null}
             {order.status === "approved" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Servis Edildi" onClick={() => onStatus("served")} className="bg-amber-500 text-white" loading={isStatusLoading} /> : null}
+            {order.status === "ready" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Servis Edildi" onClick={() => onStatus("served")} className="bg-amber-500 text-white" loading={isStatusLoading} /> : null}
             {onAddService ? <ActionButton icon={<Plus className="h-4 w-4" />} label="Servis Ekle" onClick={onAddService} className="bg-secondary text-foreground" /> : null}
+            {onMove ? <ActionButton icon={<ArrowRightLeft className="h-4 w-4" />} label="Taşı" onClick={onMove} className="bg-secondary text-foreground" /> : null}
             <ActionButton icon={<Wallet className="h-4 w-4" />} label="Nakit" onClick={() => onPayment("cash")} className="bg-[color:var(--success)] text-[color:var(--success-foreground)]" disabled={remaining <= 0} />
             <ActionButton icon={<CreditCard className="h-4 w-4" />} label="Kart" onClick={() => onPayment("card")} className="bg-primary text-primary-foreground" disabled={remaining <= 0} />
             {order.payments.length > 0 && onUndoPayment ? <ActionButton icon={<Minus className="h-4 w-4" />} label="Son Ödemeyi Geri Al" onClick={onUndoPayment} className="bg-amber-500/15 text-amber-700" loading={isUndoLoading} /> : null}
@@ -1192,9 +1354,12 @@ function ConfirmModal({
 
 function RegisterView({ role }: { role: StaffRole }) {
   const [dayOffset, setDayOffset] = useState(0);
+  const [reportTab, setReportTab] = useState<"summary" | "expenses" | "orders" | "payments" | "products" | "staff">("summary");
   const [orders, setOrders] = useState<Order[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
   const [closure, setClosure] = useState<{ closed_at: string } | null>(null);
   const [loading, setLoading] = useState(true);
+  const [expenseForm, setExpenseForm] = useState({ category: "Genel", description: "", amount: "", payment_type: "cash" as ExpensePaymentType });
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false);
   const [reopenConfirmOpen, setReopenConfirmOpen] = useState(false);
   const [exportLoading, setExportLoading] = useState(false);
@@ -1203,12 +1368,14 @@ function RegisterView({ role }: { role: StaffRole }) {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [ordersResponse, closureResponse] = await Promise.all([
+    const [ordersResponse, closureResponse, expensesResponse] = await Promise.all([
       fetch(`/api/orders?startIso=${encodeURIComponent(range.startIso)}&endIso=${encodeURIComponent(range.endIso)}`),
-      fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}`)
+      fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}`),
+      fetch(`/api/expenses?date=${encodeURIComponent(range.date)}`)
     ]);
     setOrders(((await ordersResponse.json()) as { orders: Order[] }).orders);
     setClosure(((await closureResponse.json()) as { closure: { closed_at: string } | null }).closure);
+    setExpenses(((await expensesResponse.json()) as { expenses: Expense[] }).expenses);
     setLoading(false);
   }, [range.date, range.endIso, range.startIso]);
 
@@ -1220,7 +1387,49 @@ function RegisterView({ role }: { role: StaffRole }) {
   const revenue = closedOrders.reduce((sum, order) => sum + Number(order.total), 0);
   const cash = orders.flatMap((order) => order.payments).filter((payment) => payment.type === "cash").reduce((sum, payment) => sum + payment.amount, 0);
   const card = orders.flatMap((order) => order.payments).filter((payment) => payment.type === "card").reduce((sum, payment) => sum + payment.amount, 0);
+  const expenseTotal = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const cashExpenses = expenses.filter((expense) => expense.payment_type === "cash").reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const netCash = cash - cashExpenses;
   const cancelled = orders.filter((order) => order.status === "cancelled").length;
+  const openTables = new Set(orders.filter((order) => ["new", "approved", "ready", "served", "paid"].includes(order.status)).map((order) => order.table_no)).size;
+  const waitingOrders = orders.filter((order) => order.status === "new").length;
+  const emptyTables = Math.max(0, Number(settingsTableCount()) - openTables);
+  const paymentRows = orders.flatMap((order, orderIndex) => order.payments.map((payment) => ({ order, payment, orderNo: `A${orderIndex + 1}` })));
+  const productRows = Array.from(orders.flatMap((order) => order.items).reduce((map, item) => {
+    const key = baseName(item.name);
+    const current = map.get(key) ?? { name: key, qty: 0, total: 0 };
+    current.qty += item.qty;
+    current.total += item.qty * item.price;
+    map.set(key, current);
+    return map;
+  }, new Map<string, { name: string; qty: number; total: number }>()).values()).sort((left, right) => right.total - left.total);
+
+  function settingsTableCount() {
+    return Math.max(orders.length ? openTables : 0, 20);
+  }
+
+  const saveExpense = async () => {
+    const amount = Number(expenseForm.amount.replace(",", "."));
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    await fetch("/api/expenses", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        date: range.date,
+        category: "Genel",
+        description: expenseForm.description.trim(),
+        amount,
+        payment_type: expenseForm.payment_type
+      })
+    });
+    setExpenseForm({ category: "Genel", description: "", amount: "", payment_type: "cash" });
+    await load();
+  };
+
+  const removeExpense = async (expenseId: string) => {
+    await fetch(`/api/expenses?id=${encodeURIComponent(expenseId)}`, { method: "DELETE" });
+    await load();
+  };
 
   const confirmCloseRegister = async () => {
     await fetch("/api/day-closures", {
@@ -1245,6 +1454,7 @@ function RegisterView({ role }: { role: StaffRole }) {
       const statusLabels: Record<string, string> = {
         new: "Yeni",
         approved: "Hazırlanıyor",
+        ready: "Mutfakta Hazır",
         served: "Servis Edildi",
         paid: "Ödeme Alındı",
         completed: "Tamamlandı",
@@ -1362,8 +1572,12 @@ function RegisterView({ role }: { role: StaffRole }) {
           totalRevenue: revenue,
           cashRevenue: cash,
           cardRevenue: card,
+          totalExpenses: expenseTotal,
+          cashExpenses,
+          netCash,
           averageOrderValue: closedOrders.length ? Number((revenue / closedOrders.length).toFixed(2)) : 0
         },
+        expenses,
         orders: orders.map((order) => ({
           id: order.id,
           table: order.table_no,
@@ -1438,6 +1652,27 @@ function RegisterView({ role }: { role: StaffRole }) {
         </div>
       </div>
 
+      <div className="no-scrollbar flex gap-2 overflow-x-auto border-b border-border">
+        {[
+          ["summary", "Özet"],
+          ["expenses", "Harcamalar"],
+          ["orders", "Adisyonlar"],
+          ["payments", "Ödemeler"],
+          ["products", "Ürün Raporu"],
+          ["staff", "Personel Raporu"]
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setReportTab(key as typeof reportTab)}
+            className={cn("shrink-0 border-b-2 px-4 py-2 text-sm font-bold", reportTab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {reportTab === "summary" ? (
+        <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Metric label="Günlük Ciro" value={currency(revenue)} />
         <Metric label="Toplam Sipariş" value={String(orders.length)} />
@@ -1447,10 +1682,65 @@ function RegisterView({ role }: { role: StaffRole }) {
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
         <Metric label="Tamamlanan" value={String(closedOrders.length)} />
         <Metric label="İptal" value={String(cancelled)} danger />
-        <Metric label="Ortalama" value={currency(closedOrders.length ? revenue / closedOrders.length : 0)} />
-        <Metric label="Kayıt" value={loading ? "..." : String(orders.length)} />
+        <Metric label="Harcamalar" value={currency(expenseTotal)} danger />
+        <Metric label="Net Nakit" value={currency(netCash)} />
       </div>
+      <TableStatusSummary openTables={openTables} waitingOrders={waitingOrders} emptyTables={emptyTables} />
+        </>
+      ) : null}
 
+      {reportTab === "expenses" ? (
+      <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-[var(--shadow-soft)]">
+        <header className="flex items-center gap-2 border-b border-border px-5 py-3">
+          <Wallet className="h-4 w-4 text-muted-foreground" />
+          <h2 className="text-sm font-bold uppercase tracking-wider">Harcamalar</h2>
+          <span className="ml-auto text-xs text-muted-foreground">{expenses.length} kayıt</span>
+        </header>
+        {role === "admin" || role === "kasiyer" ? (
+          <div className="grid gap-2 border-b border-border p-4 md:grid-cols-[1fr_120px_140px_auto]">
+            <input value={expenseForm.description} onChange={(event) => setExpenseForm((value) => ({ ...value, description: event.target.value }))} placeholder="Açıklama" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
+            <input value={expenseForm.amount} onChange={(event) => setExpenseForm((value) => ({ ...value, amount: event.target.value.replace(",", ".") }))} placeholder="Tutar" inputMode="decimal" className="h-11 rounded-xl border border-border bg-background px-3 text-sm" />
+            <select value={expenseForm.payment_type} onChange={(event) => setExpenseForm((value) => ({ ...value, payment_type: event.target.value as ExpensePaymentType }))} className="h-11 rounded-xl border border-border bg-background px-3 text-sm">
+              <option value="cash">Nakit</option>
+              <option value="card">Kart</option>
+              <option value="transfer">Havale</option>
+              <option value="other">Diğer</option>
+            </select>
+            <button onClick={saveExpense} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground">
+              <Plus className="h-4 w-4" />
+              Ekle
+            </button>
+          </div>
+        ) : null}
+        {expenses.length === 0 ? (
+          <p className="p-6 text-center text-sm text-muted-foreground">Bu gün için harcama yok.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {expenses.map((expense) => (
+              <li key={expense.id} className="grid gap-3 px-5 py-3 text-sm sm:grid-cols-[1fr_auto_auto] sm:items-center">
+                <div className="min-w-0">
+                  <p className="font-bold">{expense.description || "Harcama"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{displayTime(expense.created_at)}</p>
+                </div>
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  {expense.payment_type === "cash" ? "Nakit" : expense.payment_type === "card" ? "Kart" : expense.payment_type === "transfer" ? "Havale" : "Diğer"}
+                </span>
+                <div className="flex items-center justify-between gap-3 sm:justify-end">
+                  <span className="font-extrabold text-destructive">{currency(expense.amount)}</span>
+                  {role === "admin" || role === "kasiyer" ? (
+                    <button onClick={() => removeExpense(expense.id)} className="rounded-lg p-2 text-destructive hover:bg-destructive/10" aria-label="Harcamayı sil">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      ) : null}
+
+      {reportTab === "orders" ? (
       <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-[var(--shadow-soft)]">
         <header className="flex items-center gap-2 border-b border-border px-5 py-3">
           <BarChart3 className="h-4 w-4 text-muted-foreground" />
@@ -1478,6 +1768,11 @@ function RegisterView({ role }: { role: StaffRole }) {
           </ul>
         )}
       </section>
+      ) : null}
+
+      {reportTab === "payments" ? <PaymentsReport rows={paymentRows} /> : null}
+      {reportTab === "products" ? <ProductReport rows={productRows} /> : null}
+      {reportTab === "staff" ? <StaffReport /> : null}
 
       {closeConfirmOpen ? (
         <ConfirmModal
@@ -1510,8 +1805,88 @@ function Metric({ label, value, danger }: { label: string; value: string; danger
   );
 }
 
+function TableStatusSummary({ openTables, waitingOrders, emptyTables }: { openTables: number; waitingOrders: number; emptyTables: number }) {
+  const total = Math.max(1, openTables + waitingOrders + emptyTables);
+  const openDeg = (openTables / total) * 360;
+  const waitingDeg = (waitingOrders / total) * 360;
+  return (
+    <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
+      <h2 className="text-sm font-bold uppercase tracking-wider">Masa durumu</h2>
+      <div className="mt-4 grid gap-5 md:grid-cols-[240px_1fr] md:items-center">
+        <div
+          className="mx-auto h-52 w-52 rounded-full"
+          style={{
+            background: `conic-gradient(var(--success) 0deg ${openDeg}deg, #ef4444 ${openDeg}deg ${openDeg + waitingDeg}deg, var(--muted) ${openDeg + waitingDeg}deg 360deg)`
+          }}
+        />
+        <div className="grid grid-cols-3 gap-3 text-center">
+          <Metric label="Açık" value={String(openTables)} />
+          <Metric label="Sipariş Bekleyen" value={String(waitingOrders)} danger />
+          <Metric label="Boş" value={String(emptyTables)} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PaymentsReport({ rows }: { rows: Array<{ order: Order; payment: { type: PaymentType; amount: number; at: string }; orderNo: string }> }) {
+  return (
+    <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-[var(--shadow-soft)]">
+      <header className="flex items-center gap-2 border-b border-border px-5 py-3">
+        <Wallet className="h-4 w-4 text-muted-foreground" />
+        <h2 className="text-sm font-bold uppercase tracking-wider">Ödemeler</h2>
+      </header>
+      <ul className="divide-y divide-border">
+        {rows.length ? rows.map((row, index) => (
+          <li key={`${row.order.id}:${index}`} className="grid grid-cols-[70px_1fr_130px_auto] gap-3 px-5 py-3 text-sm">
+            <span className="font-bold text-primary">{row.orderNo}</span>
+            <span>Masa {row.order.table_no}</span>
+            <span className="font-bold">{row.payment.type === "cash" ? "Nakit" : "Kredi Kartı"}</span>
+            <span className="text-right font-extrabold">{currency(row.payment.amount)}</span>
+          </li>
+        )) : <li className="p-6 text-center text-sm text-muted-foreground">Ödeme yok.</li>}
+      </ul>
+    </section>
+  );
+}
+
+function ProductReport({ rows }: { rows: Array<{ name: string; qty: number; total: number }> }) {
+  return (
+    <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-[var(--shadow-soft)]">
+      <header className="flex items-center gap-2 border-b border-border px-5 py-3">
+        <BarChart3 className="h-4 w-4 text-muted-foreground" />
+        <h2 className="text-sm font-bold uppercase tracking-wider">Ürün Raporu</h2>
+      </header>
+      <ul className="divide-y divide-border">
+        {rows.length ? rows.map((row) => (
+          <li key={row.name} className="grid grid-cols-[1fr_80px_auto] gap-3 px-5 py-3 text-sm">
+            <span className="font-bold">{row.name}</span>
+            <span className="text-center">{row.qty}</span>
+            <span className="text-right font-extrabold">{currency(row.total)}</span>
+          </li>
+        )) : <li className="p-6 text-center text-sm text-muted-foreground">Ürün satışı yok.</li>}
+      </ul>
+    </section>
+  );
+}
+
+function StaffReport() {
+  return (
+    <section className="rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
+      <h2 className="text-sm font-bold uppercase tracking-wider">Personel Raporu</h2>
+      <p className="mt-4 text-sm text-muted-foreground">Personel bazlı rapor için sipariş ve ödeme kayıtlarına personel bilgisi yazılması gerekir.</p>
+    </section>
+  );
+}
+
 function SettingsView({ settings, onSettings }: { settings: { total_tables: number }; onSettings: (settings: { total_tables: number }) => void }) {
   const [totalTables, setTotalTables] = useState(settings.total_tables);
+  const [selectedRestaurantSlug, setSelectedRestaurantSlug] = useState(restaurant.slug);
+  const [restaurantChoices, setRestaurantChoices] = useState<Array<{ slug: string; name: string }>>([]);
+  const [restaurantCategories, setRestaurantCategories] = useState(categories);
+  const [restaurantForm, setRestaurantForm] = useState<RestaurantForm>(() =>
+    restaurantFormFromConfig({ restaurant, categories })
+  );
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [availability, setAvailability] = useState<Record<string, ProductAvailability>>({});
@@ -1531,12 +1906,17 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
   };
 
   const load = useCallback(async () => {
-    const [staffResponse, productsResponse, availabilityResponse] = await Promise.all([fetch("/api/staff"), fetch("/api/products"), fetch("/api/product-availability")]);
+    const restaurantParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
+    const [staffResponse, productsResponse, availabilityResponse, restaurantResponse, restaurantsResponse] = await Promise.all([fetch("/api/staff"), fetch("/api/products"), fetch("/api/product-availability"), fetch(`/api/restaurant${restaurantParam}`), fetch("/api/restaurants")]);
     setStaff(((await staffResponse.json()) as { staff: StaffMember[] }).staff);
     setProducts(((await productsResponse.json()) as { products: Product[] }).products);
     const rows = ((await availabilityResponse.json()) as { availability: ProductAvailability[] }).availability;
     setAvailability(Object.fromEntries(rows.map((row) => [row.product_key, row])));
-  }, []);
+    const restaurantConfig = (await restaurantResponse.json()) as RestaurantConfig;
+    setRestaurantForm(restaurantFormFromConfig(restaurantConfig));
+    setRestaurantCategories(restaurantConfig.categories);
+    setRestaurantChoices(((await restaurantsResponse.json()) as { restaurants: Array<{ slug: string; name: string }> }).restaurants);
+  }, [selectedRestaurantSlug]);
 
   useEffect(() => {
     load();
@@ -1553,6 +1933,64 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       onSettings(((await response.json()) as { settings: { total_tables: number } }).settings);
     } finally {
       setActionLoading("save-tables", false);
+    }
+  };
+
+  const updateHeroButton = (index: number, patch: Partial<EditableHeroButton>) => {
+    setRestaurantForm((value) => ({
+      ...value,
+      hero: {
+        ...value.hero,
+        buttons: value.hero.buttons.map((button, buttonIndex) => buttonIndex === index ? { ...button, ...patch } : button)
+      }
+    }));
+  };
+
+  const saveRestaurant = async () => {
+    const buttons = restaurantForm.hero.buttons
+      .map((button): HeroButton | null => {
+        const label = button.label.trim();
+        if (!label) return null;
+        if (button.kind === "category" && button.target.trim()) {
+          return { label, kind: "category", target: button.target.trim(), variant: button.variant };
+        }
+        if (button.kind === "phone") {
+          return { label, kind: "phone", variant: button.variant };
+        }
+        if (button.kind === "link" && button.href.trim()) {
+          return { label, kind: "link", href: button.href.trim(), variant: button.variant };
+        }
+        return null;
+      })
+      .filter((button): button is HeroButton => Boolean(button));
+
+    setActionLoading("save-restaurant", true);
+    try {
+      const restaurantParam = selectedRestaurantSlug ? `?restaurant=${encodeURIComponent(selectedRestaurantSlug)}` : "";
+      const response = await fetch(`/api/restaurant${restaurantParam}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: restaurantForm.name,
+          logo: restaurantForm.logo,
+          logoAlt: restaurantForm.logoAlt,
+          heroVideo: restaurantForm.heroVideo,
+          phone: restaurantForm.phone,
+          landingHeading: restaurantForm.landingHeading,
+          metaDescription: restaurantForm.metaDescription,
+          hero: {
+            eyebrow: restaurantForm.hero.eyebrow,
+            footer: restaurantForm.hero.footer,
+            backgroundImage: restaurantForm.hero.backgroundImage,
+            buttons
+          }
+        })
+      });
+      if (response.ok) {
+        setRestaurantForm(restaurantFormFromConfig((await response.json()) as RestaurantConfig));
+      }
+    } finally {
+      setActionLoading("save-restaurant", false);
     }
   };
 
@@ -1597,7 +2035,14 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       description: product.description,
       price: String(product.price),
       image: product.image,
-      station: product.station ?? ""
+      station: product.station ?? "",
+      nutrition: {
+        calories: String(product.nutrition.calories || ""),
+        protein: String(product.nutrition.protein || ""),
+        fat: String(product.nutrition.fat || ""),
+        carbohydrates: String(product.nutrition.carbohydrates || ""),
+        fiber: String(product.nutrition.fiber || "")
+      }
     });
   };
 
@@ -1610,7 +2055,14 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
       description: productForm.description.trim(),
       price: Number(productForm.price),
       image: productForm.image.trim(),
-      station: productForm.station || null
+      station: productForm.station || null,
+      nutrition: {
+        calories: Number(productForm.nutrition.calories),
+        protein: Number(productForm.nutrition.protein),
+        fat: Number(productForm.nutrition.fat),
+        carbohydrates: Number(productForm.nutrition.carbohydrates),
+        fiber: Number(productForm.nutrition.fiber)
+      }
     };
     setActionLoading("save-product", true);
     try {
@@ -1707,6 +2159,85 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-5">
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-xl font-bold">Restoran Ayarları</h2>
+        <div className="mt-4 grid gap-3 md:grid-cols-2">
+          <label className="grid gap-1 md:col-span-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Düzenlenen Restoran</span>
+            <select value={selectedRestaurantSlug} onChange={(event) => setSelectedRestaurantSlug(event.target.value)} className="h-11 rounded-xl border border-border bg-background px-3">
+              {restaurantChoices.length ? restaurantChoices.map((choice) => (
+                <option key={choice.slug} value={choice.slug}>{choice.name}</option>
+              )) : (
+                <option value={restaurant.slug}>{restaurant.name}</option>
+              )}
+            </select>
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Restoran Adı</span>
+            <input value={restaurantForm.name} onChange={(event) => setRestaurantForm((value) => ({ ...value, name: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Logo URL</span>
+            <input value={restaurantForm.logo} onChange={(event) => setRestaurantForm((value) => ({ ...value, logo: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Logo Alt Metni</span>
+            <input value={restaurantForm.logoAlt} onChange={(event) => setRestaurantForm((value) => ({ ...value, logoAlt: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Telefon</span>
+            <input value={restaurantForm.phone} onChange={(event) => setRestaurantForm((value) => ({ ...value, phone: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1 md:col-span-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hero Video URL</span>
+            <input value={restaurantForm.heroVideo} onChange={(event) => setRestaurantForm((value) => ({ ...value, heroVideo: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1 md:col-span-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hero Arka Plan Görseli</span>
+            <input value={restaurantForm.hero.backgroundImage} onChange={(event) => setRestaurantForm((value) => ({ ...value, hero: { ...value.hero, backgroundImage: event.target.value } }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hero Üst Yazı</span>
+            <input value={restaurantForm.hero.eyebrow} onChange={(event) => setRestaurantForm((value) => ({ ...value, hero: { ...value.hero, eyebrow: event.target.value } }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Hero Alt Yazı</span>
+            <input value={restaurantForm.hero.footer} onChange={(event) => setRestaurantForm((value) => ({ ...value, hero: { ...value.hero, footer: event.target.value } }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1 md:col-span-2">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Meta Açıklama</span>
+            <input value={restaurantForm.metaDescription} onChange={(event) => setRestaurantForm((value) => ({ ...value, metaDescription: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+        </div>
+        <div className="mt-4 grid gap-3">
+          <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Hero Butonları</h3>
+          {restaurantForm.hero.buttons.map((button, index) => (
+            <div key={index} className="grid gap-2 rounded-2xl border border-border bg-background p-3 md:grid-cols-[1fr_130px_1fr_130px]">
+              <input value={button.label} onChange={(event) => updateHeroButton(index, { label: event.target.value })} placeholder="Buton yazısı" className="h-11 rounded-xl border border-border bg-card px-3" />
+              <select value={button.kind} onChange={(event) => updateHeroButton(index, { kind: event.target.value as EditableHeroButton["kind"] })} className="h-11 rounded-xl border border-border bg-card px-3">
+                <option value="category">Kategori</option>
+                <option value="phone">Telefon</option>
+                <option value="link">Link</option>
+              </select>
+              {button.kind === "category" ? (
+                <select value={button.target} onChange={(event) => updateHeroButton(index, { target: event.target.value })} className="h-11 rounded-xl border border-border bg-card px-3">
+                  <option value="">Kategori seç</option>
+                  {restaurantCategories.map((category) => <option key={category.id} value={category.id}>{category.label}</option>)}
+                </select>
+              ) : button.kind === "link" ? (
+                <input value={button.href} onChange={(event) => updateHeroButton(index, { href: event.target.value })} placeholder="https://..." className="h-11 rounded-xl border border-border bg-card px-3" />
+              ) : (
+                <div className="flex h-11 items-center rounded-xl border border-border bg-card px-3 text-sm text-muted-foreground">Telefonu kullanır</div>
+              )}
+              <select value={button.variant} onChange={(event) => updateHeroButton(index, { variant: event.target.value as EditableHeroButton["variant"] })} className="h-11 rounded-xl border border-border bg-card px-3">
+                <option value="primary">Birincil</option>
+                <option value="secondary">İkincil</option>
+              </select>
+            </div>
+          ))}
+        </div>
+        <button onClick={saveRestaurant} disabled={loadingActions["save-restaurant"]} className="mt-4 h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2">
+          {loadingActions["save-restaurant"] ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+          Restoranı Kaydet
+        </button>
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="grid gap-1">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Masa Sayısı</span>
@@ -1814,6 +2345,32 @@ function SettingsView({ settings, onSettings }: { settings: { total_tables: numb
                         <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Açıklama</span>
                         <textarea disabled={loadingActions["save-product"]} value={productForm.description} onChange={(event) => setProductForm((value) => ({ ...value, description: event.target.value }))} rows={5} className="min-h-28 rounded-xl border border-border bg-background px-3 py-2" />
                       </label>
+                    </div>
+	                    <div className="grid gap-3 rounded-2xl border border-border bg-secondary/30 p-3 md:grid-cols-5">
+                      {[
+                        ["calories", "Kalori"],
+                        ["protein", "Protein"],
+                        ["fat", "Yağ"],
+                        ["carbohydrates", "Karbonhidrat"],
+                        ["fiber", "Lif"]
+                      ].map(([key, label]) => (
+                        <label key={key} className="flex flex-col gap-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
+                          <input
+                            disabled={loadingActions["save-product"]}
+                            value={productForm.nutrition[key as keyof ProductForm["nutrition"]]}
+                            onChange={(event) => setProductForm((value) => ({
+                              ...value,
+                              nutrition: {
+                                ...value.nutrition,
+                                [key]: event.target.value.replace(",", ".")
+                              }
+                            }))}
+                            inputMode="decimal"
+                            className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
+                          />
+                        </label>
+                      ))}
                     </div>
                   </div>
 

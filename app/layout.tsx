@@ -15,44 +15,18 @@ const cormorant = Cormorant_Garamond({
   display: "swap"
 });
 
-const siteUrl = "https://nfcturkey-new.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
+  ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined)
+  ?? "https://nfcturkey-new.vercel.app";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
-  title: {
-    default: "Ristorante Pizzeria Venedik — Menü",
-    template: "%s | Ristorante Pizzeria Venedik"
-  },
-  description: "Ristorante Pizzeria Venedik'in dijital menüsü. Pizzalarımızı, makarnalarımızı, tatlılarımızı ve içeceklerimizi keşfedin. QR kod ile kolayca sipariş verin.",
-  keywords: ["Pizzeria Venedik", "pizza", "İtalyan restoran", "menü", "QR menü", "İzmir", "restoran"],
-  authors: [{ name: "Ristorante Pizzeria Venedik" }],
-  creator: "Ristorante Pizzeria Venedik",
-  publisher: "Ristorante Pizzeria Venedik",
+  title: "Dijital Menü",
+  description: "Restoranınızı seçerek dijital menüye devam edin.",
+  applicationName: "Dijital Menü",
   robots: {
     index: true,
     follow: true
-  },
-  openGraph: {
-    type: "website",
-    locale: "tr_TR",
-    url: siteUrl,
-    siteName: "Ristorante Pizzeria Venedik",
-    title: "Ristorante Pizzeria Venedik — Menü",
-    description: "Ristorante Pizzeria Venedik'in dijital menüsü. Pizzalarımızı, makarnalarımızı, tatlılarımızı ve içeceklerimizi keşfedin.",
-    images: [
-      {
-        url: "/og-image.jpg",
-        width: 1200,
-        height: 630,
-        alt: "Ristorante Pizzeria Venedik logosu"
-      }
-    ]
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Ristorante Pizzeria Venedik — Menü",
-    description: "Ristorante Pizzeria Venedik'in dijital menüsü. Pizzalarımızı, makarnalarımızı ve içeceklerimizi keşfedin.",
-    images: ["/og-image.jpg"]
   }
 };
 

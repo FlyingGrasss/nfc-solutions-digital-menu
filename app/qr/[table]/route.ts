@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { tableKeys } from "@/lib/menu-data";
 import { createTableToken, tableCookieName } from "@/lib/auth";
+import { getTableSecret } from "@/lib/store";
 
 export async function GET(
   request: NextRequest,
@@ -9,9 +9,10 @@ export async function GET(
   const resolvedParams = await params;
   const table_no = resolvedParams.table;
   const key = request.nextUrl.searchParams.get("k");
+  const expectedKey = await getTableSecret(table_no);
 
   // Validate the secret key for this table
-  if (!key || tableKeys[table_no] !== key) {
+  if (!key || expectedKey !== key) {
     // If invalid, just redirect to the menu without giving them a cookie.
     // They will be able to view the menu, but not order.
     return NextResponse.redirect(new URL(`/?table=${table_no}`, request.url));

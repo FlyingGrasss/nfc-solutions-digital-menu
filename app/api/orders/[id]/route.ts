@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { recordPayment, reverseLastPayment, updateOrderStatus } from "@/lib/store";
 import type { OrderStatus, PaymentType } from "@/lib/types";
 
-const statuses: OrderStatus[] = ["new", "approved", "served", "paid", "completed", "cancelled"];
+const statuses: OrderStatus[] = ["new", "approved", "ready", "served", "paid", "completed", "cancelled"];
 
 export async function PATCH(
   request: NextRequest,

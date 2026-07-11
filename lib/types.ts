@@ -1,5 +1,6 @@
-export type OrderStatus = "new" | "approved" | "served" | "paid" | "completed" | "cancelled";
+export type OrderStatus = "new" | "approved" | "ready" | "served" | "paid" | "completed" | "cancelled";
 export type PaymentType = "cash" | "card";
+export type ExpensePaymentType = "cash" | "card" | "transfer" | "other";
 export type ItemFlag = "ikram" | "iptal" | "zayi";
 export type Station = "kitchen" | "bar" | null;
 export type StaffRole = "admin" | "garson" | "kasiyer" | "mutfak" | "bar";
@@ -18,6 +19,45 @@ export interface Category {
   dark?: boolean;
 }
 
+export type HeroButton =
+  | { label: string; kind: "category"; target: string; variant?: "primary" | "secondary" }
+  | { label: string; kind: "phone"; variant?: "primary" | "secondary" }
+  | { label: string; kind: "link"; href: string; variant?: "primary" | "secondary" };
+
+export interface RestaurantHero {
+  eyebrow: string;
+  footer: string;
+  backgroundImage?: string;
+  buttons: HeroButton[];
+}
+
+export interface RestaurantPublic {
+  id?: string;
+  slug: string;
+  name: string;
+  logo: string;
+  logoAlt: string;
+  heroVideo: string;
+  contact: {
+    phone: string;
+  };
+  landing: {
+    heading: string;
+  };
+  hero: RestaurantHero;
+  pageTitles: {
+    customer: string;
+    admin: string;
+  };
+  metaDescription: string;
+  tables: string[];
+}
+
+export interface RestaurantConfig {
+  restaurant: RestaurantPublic;
+  categories: Category[];
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -27,9 +67,18 @@ export interface Product {
   image: string;
   station: Station;
   subcategory?: string;
+  nutrition: ProductNutrition;
   options?: OptionGroup[];
   stockState?: StockState | null;
   availability?: ProductAvailability | null;
+}
+
+export interface ProductNutrition {
+  calories: number;
+  protein: number;
+  fat: number;
+  carbohydrates: number;
+  fiber: number;
 }
 
 export interface OrderItem {
@@ -92,6 +141,26 @@ export interface DayClosure {
   closed_at: string;
 }
 
+export interface DailySession {
+  id: string;
+  day_date: string;
+  opened_at: string;
+  closed_at: string | null;
+  note?: string | null;
+}
+
+export interface Expense {
+  id: string;
+  day_date: string;
+  category: string;
+  description: string;
+  amount: number;
+  payment_type: ExpensePaymentType;
+  staff_name?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface TableGroup {
   id: string;
   master_table_no: string;
@@ -124,6 +193,8 @@ export interface DatabaseShape {
   settings: RestaurantSettings;
   operation_logs: OperationLog[];
   day_closures: DayClosure[];
+  daily_sessions: DailySession[];
+  expenses: Expense[];
   products: Product[];
   table_groups: TableGroup[];
   product_availability: ProductAvailability[];

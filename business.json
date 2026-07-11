@@ -1,9 +1,9 @@
 {
   "restaurant": {
     "name": "Ristorante Pizzeria Venedik",
-    "logo": "/assets/logo-pizzavenedik.jpg",
+    "logo": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/logo.jpg",
     "logoAlt": "Ristorante Pizzeria Venedik logosu",
-    "heroVideo": "/assets/hero-video.mp4",
+    "heroVideo": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/hero.mp4",
     "contact": {
       "phone": "+90 232 422 27 35"
     },
@@ -64,37 +64,37 @@
     {
       "id": "Antipasti",
       "label": "Antipasti / Başlangıçlar",
-      "image": "/assets/burrata-pomodoro.jpg"
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/Antipasti.jpg"
     },
     {
       "id": "Salatalar",
       "label": "Salatalar",
-      "image": "/assets/item-akdeniz-salata-DHdYfOVv.jpg"
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/Salatalar.jpg"
     },
     {
       "id": "Taze Makarnalar",
       "label": "Taze Makarnalar / Pasta Fresca",
-      "image": "/assets/tagliatelle-ragu.jpg"
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/Taze%20Makarnalar.jpg"
     },
     {
       "id": "Pizzalar",
       "label": "Pizzalar",
-      "image": "/assets/pizza-venedik.jpg"
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/Pizzalar.jpg"
     },
     {
       "id": "Ana Yemekler",
       "label": "Ana Yemekler / Secondi Piatti",
-      "image": "/assets/item-dana-bonfile-jLn1MThE.jpg"
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/Ana%20Yemekler.jpg"
     },
     {
       "id": "Tatlılar",
       "label": "Tatlılar / Dolci",
-      "image": "/assets/item-spritz-IErTF-oo.jpg"
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/Tatl%C4%B1lar.jpg"
     },
     {
       "id": "İçecekler",
       "label": "İçecekler / Bevande",
-      "image": "/assets/item-cola-5u3EehVv.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/categories/%C4%B0%C3%A7ecekler.jpg",
       "dark": true
     }
   ],
@@ -105,7 +105,7 @@
       "category": "Antipasti",
       "description": "Burrata peyniri, közlenmiş biber, roka, domates, yıllanmış balsamik.",
       "price": 1200,
-      "image": "/assets/burrata-pomodoro.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/burrata-con-pomodoro.jpg",
       "station": "kitchen"
     },
     {
@@ -114,7 +114,7 @@
       "category": "Antipasti",
       "description": "Dana carpaccio, roka, parmesan.",
       "price": 1100,
-      "image": "/assets/item-antipasti-DLo3SrA7.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/carpaccio-di-manzo.jpg",
       "station": "kitchen"
     },
     {
@@ -123,7 +123,7 @@
       "category": "Antipasti",
       "description": "Trüflü burrata, pişirilmiş istiridye mantarı.",
       "price": 1300,
-      "image": "/assets/item-arancini.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/burrata-tartufo.jpg",
       "station": "kitchen"
     },
     {
@@ -132,7 +132,7 @@
       "category": "Antipasti",
       "description": "Fırınlanmış patlıcan, fesleğenli domates sosu, parmesan, mozzarella.",
       "price": 930,
-      "image": "/assets/item-koz-patlican-CE4j7XXo.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/parmigiana-di-melanzane.jpg",
       "station": "kitchen"
     },
     {
@@ -141,7 +141,7 @@
       "category": "Antipasti",
       "description": "Porçini mantarlı risotto topu, parmesan sos.",
       "price": 850,
-      "image": "/assets/item-mantar-sote-CDzUC6CM.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/arancini-di-riso.jpg",
       "station": "kitchen"
     },
     {
@@ -150,7 +150,7 @@
       "category": "Salatalar",
       "description": "Roka, marul, çeri domates, salatalık, beyaz peynir, mısır, fesleğen sos.",
       "price": 850,
-      "image": "/assets/item-akdeniz-salata-DHdYfOVv.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/insalata-mista.jpg",
       "station": "kitchen"
     },
     {
@@ -159,7 +159,7 @@
       "category": "Salatalar",
       "description": "Izgara tavuk, marul, parmesan peyniri, kruton, sezar sos.",
       "price": 950,
-      "image": "/assets/item-sezar-BdhFc3Z4.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/insalata-di-cesare-con-pollo.jpg",
       "station": "kitchen"
     },
     {
@@ -168,7 +168,7 @@
       "category": "Taze Makarnalar",
       "description": "Kıyma sos, parmesan peyniri.",
       "price": 980,
-      "image": "/assets/tagliatelle-ragu.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/tagliatelle-al-ragu.jpg",
       "station": "kitchen"
     },
     {
@@ -177,7 +177,7 @@
       "category": "Taze Makarnalar",
       "description": "Taze fesleğenli pesto sos, domates.",
       "price": 930,
-      "image": "/assets/item-salmone.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/tagliatelle-al-pesto.jpg",
       "station": "kitchen"
     },
     {
@@ -186,7 +186,7 @@
       "category": "Taze Makarnalar",
       "description": "Acılı domates sos.",
       "price": 850,
-      "image": "/assets/item-conchiglie-arrabbiata.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/conchiglie-arrabbiata.jpg",
       "station": "kitchen"
     },
     {
@@ -195,7 +195,7 @@
       "category": "Taze Makarnalar",
       "description": "Dana kıyma soslu lazanya.",
       "price": 1100,
-      "image": "/assets/item-lasagne.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/lasagne-alla-bolognese.jpg",
       "station": "kitchen"
     },
     {
@@ -204,7 +204,7 @@
       "category": "Pizzalar",
       "description": "Domates sos, mozzarella peyniri.",
       "price": 700,
-      "image": "/assets/pizza-margherita.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/pizza-margherita.jpg",
       "station": "kitchen"
     },
     {
@@ -213,7 +213,7 @@
       "category": "Pizzalar",
       "description": "Domates sos, mozzarella peyniri, mantar.",
       "price": 820,
-      "image": "/assets/item-pizza-speciale.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/pizza-ai-funghi.jpg",
       "station": "kitchen"
     },
     {
@@ -222,7 +222,7 @@
       "category": "Pizzalar",
       "description": "Şam fıstıklı pesto sos, mozzarella peyniri, kabak, füme et, parmesan peyniri, roka, trüf mantarı yağı.",
       "price": 1100,
-      "image": "/assets/item-pizza-pistacchi.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/pizza-al-pesto-di-pistacchi.jpg",
       "station": "kitchen"
     },
     {
@@ -231,7 +231,7 @@
       "category": "Pizzalar",
       "description": "Domates sos, mozzarella peyniri, jambon, mantar, turşu biber, zeytin.",
       "price": 950,
-      "image": "/assets/item-strudel.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/pizza-quattro-stagioni.jpg",
       "station": "kitchen"
     },
     {
@@ -240,7 +240,7 @@
       "category": "Pizzalar",
       "description": "Domates sos, mozzarella peyniri, jambon, mantar, salam.",
       "price": 980,
-      "image": "/assets/pizza-venedik.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/pizza-venedik.jpg",
       "station": "kitchen"
     },
     {
@@ -249,7 +249,7 @@
       "category": "Pizzalar",
       "description": "Domates sos, mozzarella peyniri, jambon, salam, sosis, mantar, yumurta, turşu biber, zeytin.",
       "price": 1050,
-      "image": "/assets/item-sufle-QVDYS1Ns.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/pizza-speciale.jpg",
       "station": "kitchen"
     },
     {
@@ -258,7 +258,7 @@
       "category": "Ana Yemekler",
       "description": "Fırında somon, ıspanak, rezene salatası.",
       "price": 1750,
-      "image": "/assets/item-dana-bonfile-jLn1MThE.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/salmone-al-forno.jpg",
       "station": "kitchen"
     },
     {
@@ -267,7 +267,7 @@
       "category": "Ana Yemekler",
       "description": "Mantar soslu bonfile.",
       "price": 1900,
-      "image": "/assets/item-kofte-DoMg9RGC.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/filetto-con-salsa-di-funghi.jpg",
       "station": "kitchen"
     },
     {
@@ -276,7 +276,7 @@
       "category": "Tatlılar",
       "description": "Geleneksel İtalyan tiramisu.",
       "price": 590,
-      "image": "/assets/item-spritz-IErTF-oo.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/tiramisu.jpg",
       "station": "kitchen"
     },
     {
@@ -285,7 +285,7 @@
       "category": "Tatlılar",
       "description": "Elmalı tatlı.",
       "price": 590,
-      "image": "/assets/item-sutlac-bkp4RXW5.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/strudel-di-mele.jpg",
       "station": "kitchen"
     },
     {
@@ -295,7 +295,7 @@
       "subcategory": "Soğuk İçecekler",
       "description": "Soda 33cl.",
       "price": 180,
-      "image": "/assets/item-soda.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/soda.jpg",
       "station": "bar"
     },
     {
@@ -305,7 +305,7 @@
       "subcategory": "Soğuk İçecekler",
       "description": "Taze sıkılmış portakal suyu.",
       "price": 340,
-      "image": "/assets/item-orange-juice.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/taze-portakal-suyu.jpg",
       "station": "bar"
     },
     {
@@ -315,7 +315,7 @@
       "subcategory": "Soğuk İçecekler",
       "description": "Soğuk servis edilir.",
       "price": 200,
-      "image": "/assets/item-cola-5u3EehVv.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/coca-cola.jpg",
       "station": "bar"
     },
     {
@@ -325,7 +325,7 @@
       "subcategory": "Biralar",
       "description": "33cl şişe bira.",
       "price": 400,
-      "image": "/assets/item-efes-BDH2ech-.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/tuborg-100-malt.jpg",
       "station": "bar"
     },
     {
@@ -335,7 +335,7 @@
       "subcategory": "Biralar",
       "description": "33cl şişe bira.",
       "price": 420,
-      "image": "/assets/item-bomonti-CqS7qNZy.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/carlsberg.jpg",
       "station": "bar"
     },
     {
@@ -345,7 +345,7 @@
       "subcategory": "Rakı",
       "description": "Tek kadeh rakı.",
       "price": 570,
-      "image": "/assets/item-raki-kadeh-6237h8aj.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/yeni-raki-tek.jpg",
       "station": "bar"
     },
     {
@@ -355,7 +355,7 @@
       "subcategory": "Rakı",
       "description": "Duble kadeh rakı.",
       "price": 800,
-      "image": "/assets/item-tekirdag-raki-70-CH64rZd9.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/yeni-raki-duble.jpg",
       "station": "bar"
     },
     {
@@ -365,7 +365,7 @@
       "subcategory": "Sofra Şarapları",
       "description": "Kadeh kırmızı/beyaz ev şarabı.",
       "price": 650,
-      "image": "/assets/item-kirmizi-sarap-DBWOWOua.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/house-wine-kadeh.jpg",
       "station": "bar"
     },
     {
@@ -375,7 +375,7 @@
       "subcategory": "Sofra Şarapları",
       "description": "Şişe kırmızı/beyaz ev şarabı.",
       "price": 1900,
-      "image": "/assets/red-wine.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/house-wine-sise.jpg",
       "station": "bar"
     },
     {
@@ -385,7 +385,7 @@
       "subcategory": "Kırmızı Şaraplar",
       "description": "Elazığ - Diyarbakır yöresi kırmızı şarap.",
       "price": 650,
-      "image": "/assets/item-beyaz-sarap-DekPuD8n.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/buzbag-klasik-kirmizi-kadeh.jpg",
       "station": "bar"
     },
     {
@@ -395,7 +395,7 @@
       "subcategory": "Kırmızı Şaraplar",
       "description": "Elazığ - Diyarbakır yöresi kırmızı şarap.",
       "price": 2800,
-      "image": "/assets/item-urla-sunset-Bi9O6K_V.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/buzbag-klasik-kirmizi-sise.jpg",
       "station": "bar"
     },
     {
@@ -405,7 +405,7 @@
       "subcategory": "Beyaz Şaraplar",
       "description": "Trakya yöresi beyaz şarap.",
       "price": 750,
-      "image": "/assets/item-negroni-DY1q2fIV.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/kayra-vintage-sauvignon-blanc-kadeh.jpg",
       "station": "bar"
     },
     {
@@ -415,7 +415,7 @@
       "subcategory": "Beyaz Şaraplar",
       "description": "Trakya yöresi beyaz şarap.",
       "price": 3200,
-      "image": "/assets/item-mojito-ZUJAQSpM.jpg",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/pizzavenedik/products/kayra-vintage-sauvignon-blanc-sise.jpg",
       "station": "bar"
     }
   ]
