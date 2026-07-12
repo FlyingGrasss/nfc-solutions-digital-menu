@@ -19,7 +19,7 @@ const activeOrderStatusLabels: Record<OrderStatus, string> = {
   ready: "Mutfakta Hazır",
   served: "Servis Edildi",
   paid: "Ödendi",
-  completed: "Tamamlandı",
+  completed: "Ödeme Alındı",
   cancelled: "İptal Edildi"
 };
 
@@ -44,6 +44,7 @@ export function MenuApp({
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [menuProducts, setMenuProducts] = useState<Product[]>(initialProducts?.length ? initialProducts : defaultProducts);
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [orderNote, setOrderNote] = useState("");
   const [manualTable, setManualTable] = useState("");
   const [confirmedManualTable, setConfirmedManualTable] = useState("");
   const [tableAuthorized, setTableAuthorized] = useState(false);
@@ -264,6 +265,7 @@ export function MenuApp({
         body: JSON.stringify({
           table_no: tableNo,
           items: cart.map(({ key: _key, ...item }) => item),
+          note: orderNote.trim() || undefined,
           restaurantSlug,
         }),
       });
@@ -272,6 +274,7 @@ export function MenuApp({
         throw new Error(errData.error ?? "Sipariş gönderilemedi");
       }
       setCart([]);
+      setOrderNote("");
       // Refresh all orders for this table from the server
       await fetchTableOrders(tableNo);
       setDrawer("success");
@@ -686,6 +689,19 @@ export function MenuApp({
                       </div>
                     );
                     })}
+                    {order.pending_additional_items?.length ? (
+                      <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 p-2">
+                        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-primary">Onay bekleyen değişiklikler</p>
+                        {order.pending_additional_items.map((item) => (
+                          <div key={`${order.id}-pending-${item.id}`} className="flex items-center justify-between gap-3 text-xs">
+                            <span className={cn("truncate", item.qty < 0 ? "text-destructive" : "text-primary")}>
+                              {item.qty > 0 ? "+" : ""}{item.qty} {item.name}
+                            </span>
+                            <span className="shrink-0 font-bold">{currency(item.price * item.qty)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 ))}
               </div>
@@ -774,6 +790,8 @@ export function MenuApp({
         onAddMore={() => setDrawer("closed")}
         onImageClick={(src) => setLightboxSrc(src)}
         orderingEnabled={restaurant.orderingEnabled}
+        orderNote={orderNote}
+        onOrderNote={setOrderNote}
       />
     </div>
   );
@@ -917,7 +935,7 @@ function ProductCard({
             className={compact ? "object-cover" : "object-cover"}
           />
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent" />
-          <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-base font-extrabold text-primary shadow-sm">
+          <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-lg font-black text-primary shadow-sm">
             {currency(selected.price)}
           </span>
           {unavailable ? (
@@ -1090,6 +1108,8 @@ function CartDrawer({
   onAddMore,
   onImageClick,
   orderingEnabled,
+  orderNote,
+  onOrderNote,
 }: {
   state: "closed" | "review" | "success";
   tableNo?: string;
@@ -1112,6 +1132,8 @@ function CartDrawer({
   onAddMore: () => void;
   onImageClick: (src: string) => void;
   orderingEnabled: boolean;
+  orderNote: string;
+  onOrderNote: (value: string) => void;
 }) {
   if (state === "closed") return null;
 
@@ -1217,6 +1239,16 @@ function CartDrawer({
               })}
             </div>
             <footer className="shrink-0 space-y-3 border-t border-border bg-card/95 px-5 pb-4 pt-4">
+              <label className="grid gap-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Sipariş Notu</span>
+                <textarea
+                  value={orderNote}
+                  onChange={(event) => onOrderNote(event.target.value.slice(0, 500))}
+                  placeholder="..."
+                  rows={2}
+                  className="w-full resize-none rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none focus:border-primary"
+                />
+              </label>
               <div className="flex items-end justify-between">
                 <span className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                   Toplam
@@ -1362,4 +1394,3 @@ function CartDrawer({
     </div>
   );
 }
-

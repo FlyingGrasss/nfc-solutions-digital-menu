@@ -100,6 +100,7 @@ export interface Payment {
   type: PaymentType;
   amount: number;
   at: string;
+  staff_name?: string | null;
 }
 
 export interface Order {
@@ -107,6 +108,7 @@ export interface Order {
   table_no: string;
   items: OrderItem[];
   pending_additional_items: OrderItem[] | null;
+  pending_previous_status?: OrderStatus | null;
   status: OrderStatus;
   total: number;
   payments: Payment[];
@@ -181,6 +183,16 @@ export interface ProductAvailability {
   updated_at: string;
 }
 
+export interface StockItem {
+  id: string;
+  name: string;
+  unit: string;
+  quantity: number;
+  minimum_quantity: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface PushSubscriptionRecord {
   id: string;
   endpoint: string;
@@ -201,5 +213,6 @@ export interface DatabaseShape {
   products: Product[];
   table_groups: TableGroup[];
   product_availability: ProductAvailability[];
+  stock_items: StockItem[];
   push_subscriptions: PushSubscriptionRecord[];
 }

@@ -73,6 +73,7 @@ model Order {
   table_no                 String
   items                    Json     @default("[]")
   pending_additional_items Json?
+  pending_previous_status  String?
   status                   String   @default("new")
   total                    Decimal  @default(0) @db.Decimal
   payments                 Json     @default("[]")
@@ -200,6 +201,21 @@ model ProductAvailability {
   @@unique([restaurant_id, product_key])
   @@index([restaurant_id])
   @@map("product_availability")
+}
+
+model StockItem {
+  id              String   @id @default(uuid()) @db.Uuid
+  restaurant_id   String   @db.Uuid
+  name            String
+  unit            String   @default("adet")
+  quantity        Decimal  @default(0) @db.Decimal
+  minimum_quantity Decimal @default(0) @db.Decimal
+  created_at      DateTime @default(now()) @db.Timestamptz
+  updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz
+
+  @@unique([restaurant_id, name])
+  @@index([restaurant_id, name])
+  @@map("stock_items")
 }
 
 model PushSubscription {

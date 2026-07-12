@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "@/lib/auth";
 import { deleteProduct, listProducts, patchProductAvailability, updateProductStation, upsertProduct } from "@/lib/store";
 import type { Product, Station, StockState } from "@/lib/types";
 import { productKey } from "@/lib/utils";
@@ -40,7 +41,8 @@ export async function PATCH(request: NextRequest) {
 
   let product = body.station !== undefined ? await updateProductStation(body.id, body.station, body.restaurantSlug) : null;
   if (body.stockState !== undefined && body.name) {
-    await patchProductAvailability(productKey(body.name), { stock_state: body.stockState }, body.restaurantSlug);
+    const session = await getServerSession();
+    await patchProductAvailability(productKey(body.name), { stock_state: body.stockState }, body.restaurantSlug, session?.name);
   }
   if (!product) {
     const products = await listProducts(body.restaurantSlug);

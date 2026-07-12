@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRightLeft, BarChart3, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
+import { toast } from "react-hot-toast";
+import { ArrowRightLeft, BarChart3, Check, ChefHat, CreditCard, Download, History, Link2, Loader2, Lock, LogOut, Minus, Package, Pencil, Plus, Settings, Trash2, Unlink, Upload, Users, Wallet, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { categories, restaurant } from "@/lib/menu-data";
-import type { Expense, ExpensePaymentType, HeroButton, ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, RestaurantConfig, StaffMember, StaffRole, StockState, TableGroup } from "@/lib/types";
+import type { Expense, ExpensePaymentType, HeroButton, ItemFlag, OperationLog, Order, OrderItem, OrderStatus, PaymentType, Product, ProductAvailability, RestaurantConfig, StaffMember, StaffRole, StockItem, TableGroup } from "@/lib/types";
 import { cn, currency, displayTime, isAvailabilityDisabled, productKey, todayRangeIstanbul } from "@/lib/utils";
 
 const statusMeta: Record<OrderStatus | "empty", { label: string; card: string; chip: string }> = {
@@ -15,9 +16,11 @@ const statusMeta: Record<OrderStatus | "empty", { label: string; card: string; c
   ready: { label: "Mutfakta hazır", card: "border-sky-500/60 bg-sky-500/10 ring-2 ring-sky-500/20", chip: "bg-sky-500 text-white" },
   served: { label: "Servis edildi", card: "border-amber-500/50 bg-amber-500/10 ring-2 ring-amber-500/20", chip: "bg-amber-500 text-white" },
   paid: { label: "Ödeme alındı", card: "border-muted-foreground/40 bg-muted/60", chip: "bg-muted-foreground/80 text-background" },
-  completed: { label: "Tamamlandı", card: "border-border bg-card", chip: "bg-muted text-muted-foreground" },
+  completed: { label: "Ödeme Alındı", card: "border-border bg-card", chip: "bg-muted text-muted-foreground" },
   cancelled: { label: "İptal edildi", card: "border-destructive bg-destructive/10", chip: "bg-destructive text-destructive-foreground" }
 };
+
+const editableOrderStatuses: OrderStatus[] = ["new", "approved", "ready", "served", "paid", "completed", "cancelled"];
 
 const roleLabels: Record<StaffRole, string> = {
   admin: "Admin",
@@ -37,6 +40,44 @@ type ServiceTarget = {
   table_no: string;
   title: string;
 };
+
+const confirmedOrderStatuses: OrderStatus[] = ["approved", "ready", "served"];
+
+function sameClientOrderItem(left: OrderItem, right: OrderItem) {
+  return left.productId === right.productId && left.name === right.name && left.price === right.price && (left.flag ?? null) === (right.flag ?? null);
+}
+
+function mergeClientPendingItems(existing: OrderItem[], changes: OrderItem[]) {
+  const merged = existing.map((item) => ({ ...item }));
+  for (const change of changes) {
+    const current = merged.find((item) => sameClientOrderItem(item, change));
+    if (current) {
+      current.qty += change.qty;
+      if (current.qty === 0) merged.splice(merged.indexOf(current), 1);
+    } else if (change.qty !== 0) {
+      merged.push({ ...change });
+    }
+  }
+  return merged;
+}
+
+function applyClientPendingItems(items: OrderItem[], changes: OrderItem[]) {
+  const applied = items.map((item) => ({ ...item }));
+  for (const change of changes) {
+    const current = applied.find((item) => sameClientOrderItem(item, change));
+    if (current) {
+      current.qty += change.qty;
+      if (current.qty <= 0) applied.splice(applied.indexOf(current), 1);
+    } else if (change.qty > 0) {
+      applied.push({ ...change });
+    }
+  }
+  return applied;
+}
+
+function clientOrderTotal(items: OrderItem[]) {
+  return Number(items.reduce((sum, item) => sum + (item.flag ? 0 : item.price * item.qty), 0).toFixed(2));
+}
 
 type PaymentRequest = {
   mode: "order" | "group";
@@ -154,7 +195,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const queryClient = useQueryClient();
   const adminRestaurant = initialConfig?.restaurant ?? restaurant;
   const adminCategories = initialConfig?.categories ?? categories;
-  const [tab, setTab] = useState<"orders" | "kitchen" | "adisyon" | "settings" | "logs">(
+  const [tab, setTab] = useState<"orders" | "kitchen" | "adisyon" | "stock" | "settings" | "logs">(
     role === "kasiyer" ? "orders" : role === "mutfak" || role === "bar" ? "orders" : "orders"
   );
   const station = role === "mutfak" ? "kitchen" : role === "bar" ? "bar" : undefined;
@@ -199,8 +240,9 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
     setSnapshot((current) => ({ ...current, orders: typeof updater === "function" ? (updater as (value: Order[]) => Order[])(current.orders) : updater }));
   };
   const setSettings = (value: { total_tables: number }) => setSnapshot((current) => ({ ...current, settings: value }));
-  const setTableGroups = (value: TableGroup[]) => setSnapshot((current) => ({ ...current, tableGroups: value }));
-  const setProducts = (value: Product[]) => setSnapshot((current) => ({ ...current, products: value }));
+  const setTableGroups = (value: React.SetStateAction<TableGroup[]>) => setSnapshot((current) => ({ ...current, tableGroups: typeof value === "function" ? (value as (current: TableGroup[]) => TableGroup[])(current.tableGroups) : value }));
+  const setProducts = (value: React.SetStateAction<Product[]>) => setSnapshot((current) => ({ ...current, products: typeof value === "function" ? (value as (current: Product[]) => Product[])(current.products) : value }));
+  const canEditStock = role === "admin" || role === "mutfak" || role === "garson" || role === "kasiyer";
   const [selectedTable, setSelectedTable] = useState<string | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [mergeMode, setMergeMode] = useState(false);
@@ -214,9 +256,17 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const groupMutationVersions = useRef(new Map<string, number>());
   const itemMutationVersions = useRef(new Map<string, number>());
   const serviceMutationVersions = useRef(new Map<string, number>());
+  const serviceOptimisticOrderIds = useRef(new Map<string, string>());
+  const pendingOptimisticItemMutations = useRef(new Map<string, Array<{ productId: string; action: string; flag?: ItemFlag | null }>>());
+  const backgroundRefreshBlockedUntil = useRef(0);
 
   const setActionLoading = (key: string, isLoading: boolean) => {
+    if (isLoading) backgroundRefreshBlockedUntil.current = Date.now() + 30000;
     setLoadingActions((prev) => ({ ...prev, [key]: isLoading }));
+  };
+
+  const blockBackgroundRefresh = () => {
+    backgroundRefreshBlockedUntil.current = Date.now() + 30000;
   };
 
   const load = useCallback(async () => {
@@ -225,16 +275,38 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
 
   useEffect(() => {
     const source = new EventSource(adminApi("/api/orders/events"));
-    source.addEventListener("orders", () => {
+    source.addEventListener("orders", (event) => {
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         new Notification("Yeni sipariş", { body: "Sipariş panelini kontrol edin.", icon: adminRestaurant.logo });
       }
-      void refetchSnapshot();
+      if (Date.now() < backgroundRefreshBlockedUntil.current) return;
+      try {
+        const incoming = JSON.parse((event as MessageEvent<string>).data) as { order?: Order };
+        if (!incoming.order) return revalidateSnapshot();
+        const order = station
+          ? {
+            ...incoming.order,
+            items: incoming.order.items.filter((item) => item.station === station),
+            pending_additional_items: incoming.order.pending_additional_items?.filter((item) => item.station === station) ?? null
+          }
+          : incoming.order;
+        const hasVisibleItems = order.items.length > 0 || Boolean(order.pending_additional_items?.length);
+        const active = ["new", "approved", "ready", "served", "paid"].includes(order.status);
+        setOrders((current) => {
+          const withoutIncoming = current.filter((row) => row.id !== order.id);
+          return active && (!station || hasVisibleItems) ? [order, ...withoutIncoming] : withoutIncoming;
+        });
+      } catch {
+        revalidateSnapshot();
+      }
     });
-    source.addEventListener("settings", () => void refetchSnapshot());
-    source.addEventListener("table_groups", () => void refetchSnapshot());
-    source.addEventListener("availability", () => void refetchSnapshot());
-    const interval = window.setInterval(() => void refetchSnapshot(), 20000);
+    source.addEventListener("settings", () => revalidateSnapshot());
+    source.addEventListener("table_groups", () => revalidateSnapshot());
+    source.addEventListener("availability", () => revalidateSnapshot());
+    source.addEventListener("stock", () => void queryClient.refetchQueries({ queryKey: ["stock-items", restaurantSlug] }));
+    const interval = window.setInterval(() => {
+      if (Date.now() >= backgroundRefreshBlockedUntil.current) void refetchSnapshot();
+    }, 20000);
     return () => {
       source.close();
       window.clearInterval(interval);
@@ -332,15 +404,32 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   const selectedGroup = groupedViews.find((view) => view.group.id === selectedGroupId) ?? null;
 
   const updateOrder = async (id: string, body: unknown) => {
-    const actionKey = `order-status-${id}`;
+    if (id.startsWith("optimistic:")) {
+      return;
+    }
+    blockBackgroundRefresh();
     const mutationVersion = (orderMutationVersions.current.get(id) ?? 0) + 1;
     orderMutationVersions.current.set(id, mutationVersion);
-    setActionLoading(actionKey, true);
-    const previous = orders;
+    const previousOrder = orders.find((order) => order.id === id);
     if (body && typeof body === "object" && "status" in body) {
       const status = (body as { status?: OrderStatus }).status;
       if (status) {
-        setOrders((current) => current.map((order) => order.id === id ? { ...order, status, updated_at: new Date().toISOString() } : order));
+        setOrders((current) => current.map((order) => {
+          if (order.id !== id) return order;
+          const pending = status === "approved" ? order.pending_additional_items ?? [] : [];
+          const items = pending.length ? applyClientPendingItems(order.items, pending) : order.items;
+          const hasPositiveChange = pending.some((item) => item.qty > 0);
+          const preserveReadyState = (order.status === "ready" || order.status === "served") && !hasPositiveChange;
+          return {
+            ...order,
+            status: pending.length ? (items.length ? (preserveReadyState ? order.status : status) : "cancelled") : status,
+            items,
+            total: pending.length ? clientOrderTotal(items) : order.total,
+            pending_additional_items: pending.length ? null : order.pending_additional_items,
+            pending_previous_status: pending.length ? null : order.pending_previous_status,
+            updated_at: new Date().toISOString()
+          };
+        }));
       }
     }
     try {
@@ -352,53 +441,132 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "İşlem başarısız.");
       if (orderMutationVersions.current.get(id) === mutationVersion) {
-        setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
         revalidateSnapshot();
       }
     } catch (error) {
       if (orderMutationVersions.current.get(id) === mutationVersion) {
-        setOrders(previous);
-        alert(error instanceof Error ? error.message : "İşlem başarısız.");
+        if (previousOrder) setOrders((current) => current.map((order) => order.id === id ? previousOrder : order));
+        toast.error(error instanceof Error ? error.message : "İşlem başarısız.");
       }
-    } finally {
-      if (orderMutationVersions.current.get(id) === mutationVersion) setActionLoading(actionKey, false);
+    }
+  };
+
+  const updateOrderNote = async (id: string, note: string) => {
+    blockBackgroundRefresh();
+    const previousOrder = orders.find((order) => order.id === id);
+    const normalizedNote = note.trim();
+    setOrders((current) => current.map((order) => order.id === id ? { ...order, note: normalizedNote || undefined, updated_at: new Date().toISOString() } : order));
+    try {
+      const response = await fetch(adminApi(`/api/orders/${id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note: normalizedNote || null })
+      });
+      const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !payload.order) throw new Error(payload.error ?? "Sipariş notu kaydedilemedi.");
+      revalidateSnapshot();
+      return true;
+    } catch (error) {
+      if (previousOrder) setOrders((current) => current.map((order) => order.id === id ? previousOrder : order));
+      toast.error(error instanceof Error ? error.message : "Sipariş notu kaydedilemedi.");
+      return false;
+    }
+  };
+
+  const cancelPending = async (id: string) => {
+    blockBackgroundRefresh();
+    const previousOrder = orders.find((order) => order.id === id);
+    if (!previousOrder?.pending_additional_items?.length) return;
+    setOrders((current) => current.map((order) => order.id === id ? {
+      ...order,
+      status: order.pending_previous_status ?? order.status,
+      pending_additional_items: null,
+      pending_previous_status: null,
+      updated_at: new Date().toISOString()
+    } : order));
+    try {
+      const response = await fetch(adminApi(`/api/orders/${id}`), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cancelPending: true })
+      });
+      const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
+      if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ek sipariş iptal edilemedi.");
+      revalidateSnapshot();
+    } catch (error) {
+      setOrders((current) => current.map((order) => order.id === id ? previousOrder : order));
+      toast.error(error instanceof Error ? error.message : "Ek sipariş iptal edilemedi.");
     }
   };
 
   const mutateItem = async (passedOrderId: string, passedItemId: string, action: string, flag?: ItemFlag | null) => {
     let orderId = passedOrderId;
     let itemId = passedItemId;
-    if (passedItemId.includes(":")) {
+    if (!passedOrderId.startsWith("optimistic:") && passedItemId.includes(":") && !passedItemId.includes(":optimistic:")) {
       const colonIndex = passedItemId.indexOf(":");
       orderId = passedItemId.substring(0, colonIndex);
       itemId = passedItemId.substring(colonIndex + 1);
     }
+    if (orderId.startsWith("optimistic:")) {
+      const target = orders.find((order) => order.id === orderId);
+      const targetItem = target?.items.find((item) => item.id === itemId);
+      if (!target || !targetItem) return;
+      const queued = pendingOptimisticItemMutations.current.get(orderId) ?? [];
+      queued.push({ productId: targetItem.productId, action, flag });
+      pendingOptimisticItemMutations.current.set(orderId, queued);
+      setOrders((current) => current.map((order) => {
+        if (order.id !== orderId) return order;
+        const nextItems = order.items.map((item) => ({ ...item }));
+        const index = nextItems.findIndex((item) => item.id === itemId || sameClientOrderItem(item, targetItem));
+        if (index < 0) return order;
+        if (action === "inc") nextItems[index].qty += 1;
+        if (action === "dec") {
+          if (nextItems[index].qty > 1) nextItems[index].qty -= 1;
+          else nextItems.splice(index, 1);
+        }
+        if (action === "delete") nextItems.splice(index, 1);
+        if (action === "flag") nextItems[index].flag = flag ?? undefined;
+        return { ...order, items: nextItems, total: clientOrderTotal(nextItems), status: nextItems.length ? order.status : "cancelled", updated_at: new Date().toISOString() };
+      }));
+      return;
+    }
+    blockBackgroundRefresh();
     const mutationKey = `${orderId}:${itemId}`;
     const mutationVersion = (itemMutationVersions.current.get(mutationKey) ?? 0) + 1;
     itemMutationVersions.current.set(mutationKey, mutationVersion);
-    const previous = orders;
     const target = orders.find((order) => order.id === orderId);
     const targetItem = target?.items.find((item) => item.id === itemId);
     if (!target || !targetItem) {
       return;
     }
-    const nextItems = target.items.map((item) => ({ ...item }));
-    const itemIndex = nextItems.findIndex((item) => item.id === itemId);
-    if (action === "inc") nextItems[itemIndex].qty += 1;
-    if (action === "dec") {
-      if (nextItems[itemIndex].qty > 1) nextItems[itemIndex].qty -= 1;
-      else nextItems.splice(itemIndex, 1);
-    }
-    if (action === "delete") nextItems.splice(itemIndex, 1);
-    if (action === "flag") nextItems[itemIndex].flag = flag ?? undefined;
-    const optimisticTotal = Number(nextItems.reduce((sum, item) => sum + (item.flag ? 0 : item.price * item.qty), 0).toFixed(2));
-    setOrders((current) => current.map((order) => order.id === orderId ? {
-      ...order,
-      items: nextItems,
-      total: optimisticTotal,
-      status: nextItems.length ? order.status : "cancelled",
-      updated_at: new Date().toISOString()
-    } : order));
+    const isConfirmed = confirmedOrderStatuses.includes(target.status);
+    const delta = action === "inc" ? 1 : action === "dec" ? -1 : action === "delete" ? -targetItem.qty : 0;
+    setOrders((current) => current.map((order) => {
+      if (order.id !== orderId) return order;
+      if (isConfirmed && action !== "flag") {
+        const pending = mergeClientPendingItems(order.pending_additional_items ?? [], [{ ...targetItem, qty: delta }]);
+        const movedBackToKitchen = delta > 0 && (order.status === "ready" || order.status === "served");
+        const nextStatus = movedBackToKitchen ? "approved" : order.status;
+        return { ...order, status: nextStatus, pending_additional_items: pending.length ? pending : null, pending_previous_status: movedBackToKitchen ? order.status : order.pending_previous_status, updated_at: new Date().toISOString() };
+      }
+      const nextItems = order.items.map((item) => ({ ...item }));
+      const itemIndex = nextItems.findIndex((item) => item.id === itemId);
+      if (itemIndex < 0) return order;
+      if (action === "inc") nextItems[itemIndex].qty += 1;
+      if (action === "dec") {
+        if (nextItems[itemIndex].qty > 1) nextItems[itemIndex].qty -= 1;
+        else nextItems.splice(itemIndex, 1);
+      }
+      if (action === "delete") nextItems.splice(itemIndex, 1);
+      if (action === "flag") nextItems[itemIndex].flag = flag ?? undefined;
+      return {
+        ...order,
+        items: nextItems,
+        total: clientOrderTotal(nextItems),
+        status: nextItems.length ? order.status : "cancelled",
+        updated_at: new Date().toISOString()
+      };
+    }));
     try {
       const response = await fetch(adminApi(`/api/orders/${orderId}/items`), {
         method: "PATCH",
@@ -410,8 +578,31 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       if (itemMutationVersions.current.get(mutationKey) === mutationVersion) revalidateSnapshot();
     } catch (error) {
       if (itemMutationVersions.current.get(mutationKey) === mutationVersion) {
-        setOrders(previous);
-        alert(error instanceof Error ? error.message : "İşlem başarısız.");
+        setOrders((current) => current.map((order) => {
+          if (order.id !== orderId) return order;
+          if (isConfirmed && action !== "flag") {
+            const pending = mergeClientPendingItems(order.pending_additional_items ?? [], [{ ...targetItem, qty: -delta }]);
+            const restoredStatus = delta > 0 && (target.status === "ready" || target.status === "served") ? target.status : order.status;
+            return { ...order, status: restoredStatus, pending_additional_items: pending.length ? pending : null, pending_previous_status: pending.length ? order.pending_previous_status : null };
+          }
+          const nextItems = order.items.map((item) => ({ ...item }));
+          const currentIndex = nextItems.findIndex((item) => item.id === itemId);
+          if (action === "inc" && currentIndex >= 0) {
+            if (nextItems[currentIndex].qty > 1) nextItems[currentIndex].qty -= 1;
+            else nextItems.splice(currentIndex, 1);
+          } else if (action === "dec") {
+            if (currentIndex >= 0) nextItems[currentIndex].qty += 1;
+            else nextItems.push({ ...targetItem, qty: 1 });
+          } else if (action === "delete") {
+            const same = nextItems.find((item) => sameClientOrderItem(item, targetItem));
+            if (same) same.qty += targetItem.qty;
+            else nextItems.push({ ...targetItem });
+          } else if (action === "flag" && currentIndex >= 0) {
+            nextItems[currentIndex].flag = targetItem.flag ?? undefined;
+          }
+          return { ...order, items: nextItems, total: clientOrderTotal(nextItems), status: nextItems.length ? order.status : "cancelled" };
+        }));
+        toast.error(error instanceof Error ? error.message : "İşlem başarısız.");
       }
     }
   };
@@ -434,12 +625,26 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
   };
 
   const groupStatus = async (view: GroupedOrderView, status: OrderStatus) => {
-    const actionKey = `group-status-${view.group.id}`;
+    blockBackgroundRefresh();
     const mutationVersion = (groupMutationVersions.current.get(view.group.id) ?? 0) + 1;
     groupMutationVersions.current.set(view.group.id, mutationVersion);
-    setActionLoading(actionKey, true);
     const previous = orders;
-    setOrders((current) => current.map((order) => view.memberOrderIds.includes(order.id) ? { ...order, status, updated_at: new Date().toISOString() } : order));
+    setOrders((current) => current.map((order) => {
+      if (!view.memberOrderIds.includes(order.id)) return order;
+      const pending = status === "approved" ? order.pending_additional_items ?? [] : [];
+      const items = pending.length ? applyClientPendingItems(order.items, pending) : order.items;
+      const hasPositiveChange = pending.some((item) => item.qty > 0);
+      const preserveReadyState = (order.status === "ready" || order.status === "served") && !hasPositiveChange;
+      return {
+        ...order,
+        status: pending.length ? (items.length ? (preserveReadyState ? order.status : status) : "cancelled") : status,
+        items,
+        total: pending.length ? clientOrderTotal(items) : order.total,
+        pending_additional_items: pending.length ? null : order.pending_additional_items,
+        pending_previous_status: pending.length ? null : order.pending_previous_status,
+        updated_at: new Date().toISOString()
+      };
+    }));
     try {
       const responses = await Promise.all(view.memberOrderIds.map((id) =>
         fetch(adminApi(`/api/orders/${id}`), {
@@ -452,11 +657,9 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       const failed = payloads.find((payload, index) => !responses[index].ok || !payload.order);
       if (failed) throw new Error(failed.error ?? "İşlem başarısız.");
       if (groupMutationVersions.current.get(view.group.id) === mutationVersion) {
-        setOrders((current) => current.map((order) => payloads.find((payload) => payload.order?.id === order.id)?.order ?? order));
         revalidateSnapshot();
         if (status === "completed") {
-          await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`), { method: "DELETE" });
-          if (groupMutationVersions.current.get(view.group.id) === mutationVersion) setSelectedGroupId(null);
+          void fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(view.group.id)}`), { method: "DELETE" });
         } else if (status === "cancelled") {
           setSelectedGroupId(null);
         }
@@ -464,10 +667,8 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
     } catch (error) {
       if (groupMutationVersions.current.get(view.group.id) === mutationVersion) {
         setOrders(previous);
-        alert(error instanceof Error ? error.message : "İşlem başarısız.");
+        toast.error(error instanceof Error ? error.message : "İşlem başarısız.");
       }
-    } finally {
-      if (groupMutationVersions.current.get(view.group.id) === mutationVersion) setActionLoading(actionKey, false);
     }
   };
 
@@ -493,6 +694,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       .map((amount) => Number(amount.toFixed(2)));
     const paymentTotal = Number(amounts.reduce((sum, amount) => sum + amount, 0).toFixed(2));
     if (!amounts.length || paymentTotal <= 0 || paymentTotal > paymentRequest.max + 0.001) return;
+    blockBackgroundRefresh();
 
     const previous = orders;
     const allocations: Array<{ orderId: string; amount: number }> = [];
@@ -528,6 +730,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       const paidTotal = payments.reduce((sum, payment) => sum + Number(payment.amount), 0);
       return { ...order, payments, payment_type: payments.length === 1 ? paymentRequest.type : "mixed", status: paidTotal >= order.total ? "paid" : order.status, updated_at: paymentAt };
     }));
+    setPaymentRequest(null);
     setActionLoading("submit-payment", true);
     try {
       for (const allocation of allocations) {
@@ -538,26 +741,22 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
         });
         const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
         if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme alınamadı.");
-        setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
         revalidateSnapshot();
       }
-      setPaymentRequest(null);
       revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
-      alert(error instanceof Error ? error.message : "Ödeme alınamadı.");
+      toast.error(error instanceof Error ? error.message : "Ödeme alınamadı.");
     } finally {
       setActionLoading("submit-payment", false);
     }
   };
 
   const undoPayment = async (orderId: string) => {
-    const actionKey = `undo-payment-${orderId}`;
-    setActionLoading(actionKey, true);
+    blockBackgroundRefresh();
     const previous = orders;
     const target = orders.find((order) => order.id === orderId);
     if (!target?.payments.length) {
-      setActionLoading(actionKey, false);
       return;
     }
     setOrders((current) => current.map((order) => order.id === orderId ? {
@@ -575,19 +774,15 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       });
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme geri alınamadı.");
-      setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
       revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
-      alert(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
-    } finally {
-      setActionLoading(actionKey, false);
+      toast.error(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
     }
   };
 
   const undoGroupPayment = async (view: GroupedOrderView) => {
-    const actionKey = `undo-group-payment-${view.group.id}`;
-    setActionLoading(actionKey, true);
+    blockBackgroundRefresh();
     const previous = orders;
     try {
       const target = [...view.memberOrderIds].reverse().map((id) => orders.find((order) => order.id === id)).find((order) => (order?.payments.length ?? 0) > 0);
@@ -599,13 +794,10 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       });
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "Ödeme geri alınamadı.");
-      setOrders((current) => current.map((order) => order.id === payload.order!.id ? payload.order! : order));
       revalidateSnapshot();
     } catch (error) {
       setOrders(previous);
-      alert(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
-    } finally {
-      setActionLoading(actionKey, false);
+      toast.error(error instanceof Error ? error.message : "Ödeme geri alınamadı.");
     }
   };
 
@@ -623,34 +815,50 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
 
   const saveMerge = async () => {
     if (mergeTables.length < 2) return;
-    setActionLoading("merge-tables", true);
+    blockBackgroundRefresh();
+    const previousGroups = tableGroups;
+    const optimisticGroup: TableGroup = {
+      id: `optimistic:${Date.now()}`,
+      master_table_no: mergeTables[0],
+      member_tables: [...mergeTables],
+      created_at: new Date().toISOString()
+    };
+    setTableGroups([...tableGroups, optimisticGroup]);
+    setMergeMode(false);
+    setMergeTables([]);
     try {
-      await fetch(adminApi("/api/table-groups"), {
+      const response = await fetch(adminApi("/api/table-groups"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ member_tables: mergeTables, restaurantSlug })
       });
-      setMergeMode(false);
-      setMergeTables([]);
-      await load();
-    } finally {
-      setActionLoading("merge-tables", false);
+      const payload = (await response.json().catch(() => ({}))) as { group?: TableGroup; error?: string };
+      if (!response.ok || !payload.group) throw new Error(payload.error ?? "Masalar birleştirilemedi.");
+      setTableGroups((tableGroupsNow) => tableGroupsNow.map((group) => group.id === optimisticGroup.id ? payload.group! : group));
+      revalidateSnapshot();
+    } catch (error) {
+      setTableGroups(previousGroups);
+      toast.error(error instanceof Error ? error.message : "Masalar birleştirilemedi.");
     }
   };
 
   const splitGroup = async (groupId: string) => {
-    const actionKey = `split-group-${groupId}`;
-    setActionLoading(actionKey, true);
+    blockBackgroundRefresh();
+    const previousGroups = tableGroups;
+    setTableGroups(tableGroups.filter((group) => group.id !== groupId));
+    setSelectedGroupId(null);
     try {
-      await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(groupId)}`), { method: "DELETE" });
-      setSelectedGroupId(null);
-      await load();
-    } finally {
-      setActionLoading(actionKey, false);
+      const response = await fetch(adminApi(`/api/table-groups?id=${encodeURIComponent(groupId)}`), { method: "DELETE" });
+      if (!response.ok) throw new Error("Masa grubu ayrılamadı.");
+      revalidateSnapshot();
+    } catch (error) {
+      setTableGroups(previousGroups);
+      toast.error(error instanceof Error ? error.message : "Masa grubu ayrılamadı.");
     }
   };
 
   const openServiceForTable = (table: string, title = `Masa ${table}`) => {
+    setSelectedTable(table);
     setServiceTarget({ table_no: table, title });
   };
 
@@ -661,6 +869,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
 
   const addServiceProduct = async (product: Product) => {
     if (!serviceTarget) return;
+    blockBackgroundRefresh();
     const target = serviceTarget;
     const serviceKey = `${target.table_no}:${product.id}`;
     const mutationVersion = (serviceMutationVersions.current.get(serviceKey) ?? 0) + 1;
@@ -674,11 +883,14 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       category: product.category,
       station: product.station
     };
-    const previous = orders;
-    const optimisticId = `optimistic:${Date.now()}`;
+    const existingAtStart = orders.find((order) => order.table_no === target.table_no && ["new", "approved", "ready", "served"].includes(order.status));
+    const optimisticId = existingAtStart?.id ?? serviceOptimisticOrderIds.current.get(target.table_no) ?? `optimistic:${target.table_no}:${Date.now()}`;
+    if (!existingAtStart) serviceOptimisticOrderIds.current.set(target.table_no, optimisticId);
     const optimisticItemId = `${item.id}:optimistic:${Date.now()}`;
+    const confirmedExisting = Boolean(existingAtStart && confirmedOrderStatuses.includes(existingAtStart.status));
+    const optimisticDelta = confirmedExisting ? { ...item, id: optimisticItemId, qty: 1 } : null;
     setOrders((current) => {
-      const existing = current.find((order) => order.table_no === target.table_no && ["new", "approved", "ready", "served"].includes(order.status));
+      const existing = current.find((order) => order.id === optimisticId) ?? current.find((order) => order.table_no === target.table_no && ["new", "approved", "ready", "served"].includes(order.status));
       const optimisticItem = { ...item, id: optimisticItemId };
       if (!existing) {
         return [{
@@ -693,14 +905,21 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
           updated_at: new Date().toISOString()
         }, ...current];
       }
-      return current.map((order) => order.id === existing.id ? {
-        ...order,
-        items: order.items.some((row) => row.productId === optimisticItem.productId && row.name === optimisticItem.name && row.price === optimisticItem.price && !row.flag)
-          ? order.items.map((row) => row.productId === optimisticItem.productId && row.name === optimisticItem.name && row.price === optimisticItem.price && !row.flag ? { ...row, qty: row.qty + 1 } : row)
-          : [...order.items, optimisticItem],
-        total: Number((order.total + item.price).toFixed(2)),
-        updated_at: new Date().toISOString()
-      } : order);
+      return current.map((order) => {
+        if (order.id !== existing.id) return order;
+        if (confirmedExisting) {
+          const nextStatus = order.status === "ready" || order.status === "served" ? "approved" : order.status;
+          return { ...order, status: nextStatus, pending_additional_items: mergeClientPendingItems(order.pending_additional_items ?? [], [optimisticDelta!]), pending_previous_status: order.status === "ready" || order.status === "served" ? order.status : order.pending_previous_status, updated_at: new Date().toISOString() };
+        }
+        return {
+          ...order,
+          items: order.items.some((row) => row.productId === optimisticItem.productId && row.name === optimisticItem.name && row.price === optimisticItem.price && !row.flag)
+            ? order.items.map((row) => row.productId === optimisticItem.productId && row.name === optimisticItem.name && row.price === optimisticItem.price && !row.flag ? { ...row, qty: row.qty + 1 } : row)
+            : [...order.items, optimisticItem],
+          total: Number((order.total + item.price).toFixed(2)),
+          updated_at: new Date().toISOString()
+        };
+      });
     });
     try {
       const response = await fetch(adminApi("/api/table-items"), {
@@ -710,17 +929,66 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       });
       const payload = (await response.json().catch(() => ({}))) as { order?: Order; error?: string };
       if (!response.ok || !payload.order) throw new Error(payload.error ?? "Servis eklenemedi.");
+      if (optimisticId.startsWith("optimistic:")) {
+        serviceOptimisticOrderIds.current.set(target.table_no, payload.order.id);
+        setOrders((current) => current.map((order) => order.id === optimisticId ? {
+          ...payload.order!,
+          items: order.items.map((localItem) => {
+            if (!localItem.id.includes(":optimistic:")) return localItem;
+            const serverItem = payload.order!.items.find((row) => sameClientOrderItem(row, localItem));
+            return serverItem ? { ...localItem, id: serverItem.id } : localItem;
+          }),
+          total: order.total,
+          status: order.status,
+          updated_at: order.updated_at
+        } : order));
+        try {
+          const queued = pendingOptimisticItemMutations.current.get(optimisticId) ?? [];
+          const remaining: Array<{ productId: string; action: string; flag?: ItemFlag | null }> = [];
+          for (const mutation of queued) {
+            const serverItem = payload.order.items.find((row) => row.productId === mutation.productId);
+            if (!serverItem) {
+              remaining.push(mutation);
+              continue;
+            }
+            const response = await fetch(adminApi(`/api/orders/${payload.order.id}/items`), {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ itemId: serverItem.id, action: mutation.action, flag: mutation.flag })
+            });
+            if (!response.ok) throw new Error("İlk servis değişikliği kaydedilemedi.");
+          }
+          if (remaining.length) pendingOptimisticItemMutations.current.set(optimisticId, remaining);
+          else pendingOptimisticItemMutations.current.delete(optimisticId);
+        } catch (error) {
+          toast.error(error instanceof Error ? error.message : "İlk servis değişikliği kaydedilemedi.");
+        }
+      }
       if (serviceMutationVersions.current.get(serviceKey) === mutationVersion) revalidateSnapshot();
     } catch (error) {
       if (serviceMutationVersions.current.get(serviceKey) === mutationVersion) {
-        setOrders(previous);
-        alert(error instanceof Error ? error.message : "Servis eklenemedi.");
+        setOrders((current) => current.flatMap((order) => {
+          if (order.id === optimisticId && optimisticId.startsWith("optimistic:")) return [];
+          if (order.table_no !== target.table_no) return [order];
+          if (confirmedExisting) {
+            const nextPending = mergeClientPendingItems(order.pending_additional_items ?? [], [{ ...item, id: optimisticItemId, qty: -1 }]);
+            return [{ ...order, status: existingAtStart?.status ?? order.status, pending_additional_items: nextPending.length ? nextPending : null, pending_previous_status: nextPending.length ? order.pending_previous_status : null }];
+          }
+          const row = order.items.find((entry) => entry.productId === item.productId && entry.name === item.name && entry.price === item.price && !entry.flag);
+          if (!row) return [order];
+          const nextItems = row.qty > 1
+            ? order.items.map((entry) => entry.id === row.id ? { ...entry, qty: entry.qty - 1 } : entry)
+            : order.items.filter((entry) => entry.id !== row.id);
+          return [{ ...order, items: nextItems, total: clientOrderTotal(nextItems) }];
+        }));
+        toast.error(error instanceof Error ? error.message : "Servis eklenemedi.");
       }
     }
   };
 
   const deleteOrders = async (targetOrders: Order[]) => {
     if (!targetOrders.length) return;
+    blockBackgroundRefresh();
     const previous = orders;
     const ids = new Set(targetOrders.map((order) => order.id));
     setOrders((current) => current.filter((order) => !ids.has(order.id)));
@@ -738,13 +1006,14 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
     } catch (error) {
       setOrders(previous);
       setDeletedOrderToast(null);
-      alert(error instanceof Error ? error.message : "Sipariş silinemedi.");
+      toast.error(error instanceof Error ? error.message : "Sipariş silinemedi.");
     }
   };
 
   const undoDeletedOrders = async () => {
     const deleted = deletedOrderToast?.orders;
     if (!deleted?.length) return;
+    blockBackgroundRefresh();
     setDeletedOrderToast(null);
     setOrders((current) => [...current, ...deleted.filter((order) => !current.some((row) => row.id === order.id))]);
     try {
@@ -757,27 +1026,38 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       revalidateSnapshot();
     } catch (error) {
       setOrders((current) => current.filter((order) => !deleted.some((row) => row.id === order.id)));
-      alert(error instanceof Error ? error.message : "Sipariş geri alınamadı.");
+      toast.error(error instanceof Error ? error.message : "Sipariş geri alınamadı.");
     }
   };
 
   const submitMoveTable = async () => {
     if (!moveRequest?.from || !moveRequest.to.trim()) return;
+    blockBackgroundRefresh();
     const from = moveRequest.from;
     const to = moveRequest.to.trim();
+    const previousOrders = orders;
+    const previousGroups = tableGroups;
     setMoveRequest(null);
-    setSelectedTable(null);
-    setActionLoading(`move-table-${from}`, true);
+    setSelectedTable(to);
+    setOrders((current) => current.map((order) => order.table_no === from ? { ...order, table_no: to, updated_at: new Date().toISOString() } : order));
+    setTableGroups(tableGroups.map((group) => {
+      if (!group.member_tables.includes(from)) return group;
+      const member_tables = group.member_tables.map((table) => table === from ? to : table);
+      return { ...group, member_tables, master_table_no: group.master_table_no === from ? to : group.master_table_no };
+    }));
     try {
-      await fetch(adminApi("/api/tables/move"), {
+      const response = await fetch(adminApi("/api/tables/move"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ from_table_no: from, to_table_no: to, restaurantSlug })
       });
-      await load();
-      setSelectedTable(to);
-    } finally {
-      setActionLoading(`move-table-${from}`, false);
+      if (!response.ok) throw new Error("Masa taşınamadı.");
+      revalidateSnapshot();
+    } catch (error) {
+      setOrders(previousOrders);
+      setTableGroups(previousGroups);
+      setSelectedTable(from);
+      toast.error(error instanceof Error ? error.message : "Masa taşınamadı.");
     }
   };
 
@@ -811,6 +1091,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
                 <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" />
               </>
             ) : null}
+            {canEditStock ? <TabButton active={tab === "stock"} onClick={() => setTab("stock")} icon={<Package className="h-4 w-4" />} label="Stok" /> : null}
             <a href={`/${restaurantSlug}`} className="rounded-full bg-secondary px-4 py-2 text-sm font-bold text-foreground transition hover:bg-secondary/80">
               Menü
             </a>
@@ -825,6 +1106,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
           {role === "admin" ? <TabButton active={tab === "kitchen"} onClick={() => setTab("kitchen")} icon={<ChefHat className="h-4 w-4" />} label="Mutfak" /> : null}
           {role === "admin" ? <TabButton active={tab === "settings"} onClick={() => setTab("settings")} icon={<Settings className="h-4 w-4" />} label="Ayarlar" /> : null}
           {role === "admin" ? <TabButton active={tab === "logs"} onClick={() => setTab("logs")} icon={<History className="h-4 w-4" />} label="Geçmiş" /> : null}
+          {canEditStock ? <TabButton active={tab === "stock"} onClick={() => setTab("stock")} icon={<Package className="h-4 w-4" />} label="Stok" /> : null}
           <a href={`/${restaurantSlug}`} className="flex h-10 shrink-0 items-center rounded-full bg-secondary px-4 text-sm font-bold text-foreground">
             Menü
           </a>
@@ -837,7 +1119,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       {tab === "orders" ? (
         <main className="mx-auto max-w-6xl px-4 py-5">
           {station ? (
-            <StationOrders orders={orders} station={station} loading={loading} onStatus={(id, status) => updateOrder(id, { status })} />
+            <StationOrders orders={orders} station={station} loading={loading} onStatus={(id, status) => updateOrder(id, { status })} onCancelPending={(id) => { void cancelPending(id); }} />
           ) : (
             <>
             <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -901,6 +1183,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
       ) : null}
 
       {tab === "adisyon" ? <RegisterView role={role} restaurantSlug={restaurantSlug} /> : null}
+      {tab === "stock" && canEditStock ? <StockView restaurantSlug={restaurantSlug} /> : null}
       {tab === "settings" && role === "admin" ? <SettingsView settings={settings} onSettings={setSettings} restaurantSlug={restaurantSlug} initialConfig={initialConfig} /> : null}
       {tab === "logs" && role === "admin" ? <LogsView restaurantSlug={restaurantSlug} /> : null}
 
@@ -916,11 +1199,13 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
           order={selectedOrder}
           onClose={() => setSelectedTable(null)}
           onStatus={(status) => {
+            if (status === "completed" || status === "cancelled") setSelectedTable(null);
             // Update ALL orders for this table (not just the merged shell's ID)
             const tableOrders = orders.filter((o) => o.table_no === selectedOrder.table_no);
-            Promise.all(tableOrders.map((o) => updateOrder(o.id, { status })));
+            void Promise.all(tableOrders.map((o) => updateOrder(o.id, { status })));
           }}
           onPayment={(type) => payment(selectedOrder, type)}
+          onCancelPending={() => { void cancelPending(selectedOrder.id); }}
           onUndoPayment={() => {
             const tableOrders = orders.filter((o) => o.table_no === selectedOrder.table_no);
             const target = [...tableOrders].reverse().find((o) => o.payments.length > 0);
@@ -930,6 +1215,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
           onItem={mutateItem}
           onAddService={() => openServiceForTable(selectedOrder.table_no)}
           onMove={() => setMoveRequest({ from: selectedOrder.table_no, to: "" })}
+          onNote={(note) => updateOrderNote(selectedOrder.id, note)}
           loadingActions={loadingActions}
         />
       ) : null}
@@ -940,12 +1226,14 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
           groupMembers={selectedGroup.group.member_tables}
           onSplit={() => splitGroup(selectedGroup.group.id)}
           onClose={() => setSelectedGroupId(null)}
-          onStatus={(status) => groupStatus(selectedGroup, status)}
+          onStatus={(status) => { if (status === "completed" || status === "cancelled") setSelectedGroupId(null); void groupStatus(selectedGroup, status); }}
           onPayment={(type) => groupPayment(selectedGroup, type)}
+          onCancelPending={() => { void Promise.all(selectedGroup.memberOrderIds.map((id) => cancelPending(id))); }}
           onUndoPayment={() => undoGroupPayment(selectedGroup)}
           onDelete={() => deleteOrders(orders.filter((order) => selectedGroup.memberOrderIds.includes(order.id)))}
           onItem={groupItem}
           onAddService={() => openServiceForGroup(selectedGroup)}
+          onNote={async (note) => (await Promise.all(selectedGroup.memberOrderIds.map((id) => updateOrderNote(id, note)))).every(Boolean)}
           groupId={selectedGroup.group.id}
           loadingActions={loadingActions}
         />
@@ -972,7 +1260,7 @@ export function AdminApp({ role = "admin", restaurantSlug = restaurant.slug, ini
         />
       ) : null}
 
-      {tab === "kitchen" && role === "admin" ? <main className="mx-auto max-w-6xl px-4 py-5"><StationOrders orders={orders} station="kitchen" loading={loading} onStatus={(id, status) => updateOrder(id, { status })} /></main> : null}
+      {tab === "kitchen" && role === "admin" ? <main className="mx-auto max-w-6xl px-4 py-5"><StationOrders orders={orders} station="kitchen" loading={loading} onStatus={(id, status) => updateOrder(id, { status })} onCancelPending={(id) => { void cancelPending(id); }} /></main> : null}
 
       {moveRequest ? (
         <MoveTableModal
@@ -1010,7 +1298,138 @@ function RefreshIndicator({ visible }: { visible: boolean }) {
   );
 }
 
-function StationOrders({ orders, station, loading, onStatus }: { orders: Order[]; station: "kitchen" | "bar"; loading: boolean; onStatus: (id: string, status: OrderStatus) => void }) {
+function StockView({ restaurantSlug }: { restaurantSlug: string }) {
+  const queryClient = useQueryClient();
+  const stockQuery = useQuery({
+    queryKey: ["stock-items", restaurantSlug],
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+    queryFn: async () => {
+      const response = await fetch(`/api/stock?restaurant=${encodeURIComponent(restaurantSlug)}`, { cache: "no-store" });
+      if (!response.ok) throw new Error("Stok verileri alınamadı.");
+      return ((await response.json()) as { stockItems: StockItem[] }).stockItems;
+    }
+  });
+  const [search, setSearch] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<StockItem | null>(null);
+  const [form, setForm] = useState({ name: "", unit: "adet", quantity: "", minimum_quantity: "" });
+  const items = stockQuery.data ?? [];
+  const normalizedSearch = search.trim().toLocaleLowerCase("tr-TR");
+  const visibleItems = items.filter((item) => !normalizedSearch || `${item.name} ${item.unit}`.toLocaleLowerCase("tr-TR").includes(normalizedSearch));
+
+  const resetForm = () => {
+    setEditing(null);
+    setForm({ name: "", unit: "adet", quantity: "", minimum_quantity: "" });
+  };
+
+  const save = () => {
+    const name = form.name.trim();
+    const quantity = Number(form.quantity.replace(",", "."));
+    const minimum_quantity = Number(form.minimum_quantity.replace(",", ".") || 0);
+    if (!name || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(minimum_quantity) || minimum_quantity < 0) {
+      toast.error("Malzeme adı ve geçerli miktarlar gerekli.");
+      return;
+    }
+    const previous = items;
+    const now = new Date().toISOString();
+    const optimistic: StockItem = {
+      id: editing ?? `optimistic:${Date.now()}`,
+      name,
+      unit: form.unit.trim() || "adet",
+      quantity,
+      minimum_quantity,
+      created_at: editing ? (items.find((item) => item.id === editing)?.created_at ?? now) : now,
+      updated_at: now
+    };
+    queryClient.setQueryData<StockItem[]>(["stock-items", restaurantSlug], (current) => editing ? (current ?? []).map((item) => item.id === editing ? optimistic : item) : [optimistic, ...(current ?? [])]);
+    resetForm();
+    void (async () => {
+      try {
+        const response = await fetch("/api/stock", {
+          method: editing ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id: editing ?? undefined, name, unit: optimistic.unit, quantity, minimum_quantity, restaurantSlug })
+        });
+        const payload = (await response.json().catch(() => ({}))) as { stockItem?: StockItem; error?: string };
+        if (!response.ok || !payload.stockItem) throw new Error(payload.error ?? "Stok malzemesi kaydedilemedi.");
+        queryClient.setQueryData<StockItem[]>(["stock-items", restaurantSlug], (current) => editing ? (current ?? []).map((item) => item.id === editing ? payload.stockItem! : item) : (current ?? []).map((item) => item.id === optimistic.id ? payload.stockItem! : item));
+        void queryClient.invalidateQueries({ queryKey: ["stock-items", restaurantSlug], refetchType: "none" });
+      } catch (error) {
+        queryClient.setQueryData(["stock-items", restaurantSlug], previous);
+        toast.error(error instanceof Error ? error.message : "Stok malzemesi kaydedilemedi.");
+      }
+    })();
+  };
+
+  const remove = () => {
+    const target = deleteTarget;
+    if (!target) return;
+    setDeleteTarget(null);
+    const previous = items;
+    queryClient.setQueryData<StockItem[]>(["stock-items", restaurantSlug], (current) => (current ?? []).filter((item) => item.id !== target.id));
+    void (async () => {
+      try {
+        const response = await fetch(`/api/stock?id=${encodeURIComponent(target.id)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Stok malzemesi silinemedi.");
+        void queryClient.invalidateQueries({ queryKey: ["stock-items", restaurantSlug], refetchType: "none" });
+      } catch (error) {
+        queryClient.setQueryData(["stock-items", restaurantSlug], previous);
+        toast.error(error instanceof Error ? error.message : "Stok malzemesi silinemedi.");
+      }
+    })();
+  };
+
+  const edit = (item: StockItem) => {
+    setEditing(item.id);
+    setForm({ name: item.name, unit: item.unit, quantity: String(item.quantity), minimum_quantity: String(item.minimum_quantity) });
+  };
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-5">
+      <RefreshIndicator visible={stockQuery.isFetching && Boolean(stockQuery.data)} />
+      <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-display text-3xl font-bold text-primary">Stok Takibi</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Ana malzemeleri ve kritik stok seviyelerini takip edin.</p>
+        </div>
+        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Ürün ara" className="h-11 w-full rounded-xl border border-border bg-card px-3 text-sm outline-none focus:border-primary sm:w-64" />
+      </div>
+      <form onSubmit={(event) => { event.preventDefault(); save(); }} className="mb-4 grid gap-2 rounded-2xl border border-border bg-card p-4 shadow-[var(--shadow-soft)] sm:grid-cols-[1fr_120px_120px_120px_auto]">
+        <input value={form.name} onChange={(event) => setForm((value) => ({ ...value, name: event.target.value }))} placeholder="Malzeme adı (ör. Domates)" className="h-10 rounded-lg border border-border bg-background px-3 text-sm" />
+        <input value={form.unit} onChange={(event) => setForm((value) => ({ ...value, unit: event.target.value }))} placeholder="Birim" className="h-10 rounded-lg border border-border bg-background px-3 text-sm" />
+        <input value={form.quantity} onChange={(event) => setForm((value) => ({ ...value, quantity: event.target.value }))} placeholder="Miktar" inputMode="decimal" className="h-10 rounded-lg border border-border bg-background px-3 text-sm" />
+        <input value={form.minimum_quantity} onChange={(event) => setForm((value) => ({ ...value, minimum_quantity: event.target.value }))} placeholder="Kritik seviye" inputMode="decimal" className="h-10 rounded-lg border border-border bg-background px-3 text-sm" />
+        <div className="flex gap-2"><button type="submit" className="h-10 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground">{editing ? "Güncelle" : "Ekle"}</button>{editing ? <button type="button" onClick={resetForm} className="h-10 rounded-lg bg-secondary px-3 text-sm font-bold">Vazgeç</button> : null}</div>
+      </form>
+      <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-[var(--shadow-soft)]">
+        <ul className="divide-y divide-border">
+          {visibleItems.map((item) => {
+            const state = item.quantity <= 0 ? "out" : item.quantity <= item.minimum_quantity ? "low" : "in_stock";
+            return (
+              <li key={item.id} className="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+                <div className="min-w-0">
+                  <p className="truncate font-bold">{item.name}</p>
+                  <p className="text-xs text-muted-foreground">{item.quantity} {item.unit} · {state === "in_stock" ? "Stokta" : state === "low" ? "Az kaldı" : "Tükendi"}</p>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <span className={cn("inline-flex h-9 items-center rounded-lg px-3 text-xs font-bold", state === "out" ? "bg-destructive/10 text-destructive" : state === "low" ? "bg-amber-500/15 text-amber-700" : "bg-[color:var(--success)]/15 text-[color:var(--success)]")}>{state === "in_stock" ? "Stokta" : state === "low" ? "Az kaldı" : "Tükendi"}</span>
+                  <button onClick={() => edit(item)} className="inline-flex h-9 items-center gap-1 rounded-lg bg-secondary px-3 text-xs font-bold"><Pencil className="h-3.5 w-3.5" /> Düzenle</button>
+                  <button onClick={() => setDeleteTarget(item)} className="inline-flex h-9 items-center gap-1 rounded-lg bg-destructive/10 px-3 text-xs font-bold text-destructive"><Trash2 className="h-3.5 w-3.5" /> Sil</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+        {!visibleItems.length ? <p className="p-6 text-center text-sm text-muted-foreground">Stok malzemesi bulunamadı.</p> : null}
+      </div>
+      {deleteTarget ? <ConfirmModal title="Stok malzemesini sil" message={`${deleteTarget.name} stok listesinden kaldırılacak.`} confirmLabel="Sil" onCancel={() => setDeleteTarget(null)} onConfirm={remove} /> : null}
+    </main>
+  );
+}
+
+function StationOrders({ orders, station, loading, onStatus, onCancelPending }: { orders: Order[]; station: "kitchen" | "bar"; loading: boolean; onStatus: (id: string, status: OrderStatus) => void; onCancelPending?: (id: string) => void }) {
   const title = station === "kitchen" ? "Mutfak Fişleri" : "Bar Fişleri";
   const visibleOrders = station === "kitchen"
     ? orders.filter((order) => ["approved", "ready"].includes(order.status))
@@ -1022,17 +1441,28 @@ function StationOrders({ orders, station, loading, onStatus }: { orders: Order[]
       <div className="grid gap-3 md:grid-cols-2">
         {visibleOrders.map((order) => {
           const items = order.items.filter((item) => item.station === station);
-          if (!items.length) return null;
+          const pending = order.pending_additional_items ?? [];
+          if (!items.length && !pending.length) return null;
+          const updated = pending.length > 0;
           return (
-            <article key={order.id} className="rounded-3xl border border-border bg-card p-4 shadow-[var(--shadow-soft)]">
-              <header className="mb-3 flex items-center justify-between">
+            <article key={order.id} className={cn("rounded-3xl border p-4 shadow-[var(--shadow-soft)]", order.status === "approved" || updated ? "animate-order-pulse border-[color:var(--success)] bg-[color:var(--success)]/10 ring-2 ring-[color:var(--success)]/25" : "border-border bg-card")}>
+               <header className="mb-3 flex items-center justify-between">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Masa</p>
                   <p className="font-display text-4xl font-bold text-primary">{order.table_no}</p>
                 </div>
-                <span className={cn("rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider", statusMeta[order.status].chip)}>{statusMeta[order.status].label}</span>
-              </header>
-              <ul className="divide-y divide-border/70">
+                <span className={cn("rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider", order.status === "approved" ? "bg-[color:var(--success)] text-[color:var(--success-foreground)]" : statusMeta[order.status].chip)}>{order.status === "approved" ? "Yeni Sipariş" : statusMeta[order.status].label}</span>
+               </header>
+              {order.note ? <p className="mb-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-sm font-semibold"><span className="text-primary">Sipariş Notu:</span> {order.note}</p> : null}
+              {pending.length ? (
+                <section className="mb-2 rounded-2xl border border-primary/20 bg-card/70 p-3">
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wider text-primary">Sipariş güncellendi</p>
+                  <ItemList items={pending} readonly delta />
+                  <button onClick={() => onStatus(order.id, "approved")} className="mt-2 h-10 w-full rounded-xl bg-primary text-sm font-bold text-primary-foreground">Güncellemeyi Onayla</button>
+                  {onCancelPending ? <button onClick={() => onCancelPending(order.id)} className="mt-2 h-10 w-full rounded-xl bg-secondary text-sm font-bold text-foreground">Güncellemeyi İptal Et</button> : null}
+                </section>
+              ) : null}
+               <ul className="divide-y divide-border/70">
                 {items.map((item) => (
                   <li key={item.id} className="flex items-start gap-3 py-3">
                     <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">{item.qty}</span>
@@ -1250,7 +1680,7 @@ function AddServiceModal({
     const quantities = new Map<string, number>();
     for (const order of orders) {
       if (order.table_no !== target.table_no || !["new", "approved", "ready", "served"].includes(order.status)) continue;
-      for (const item of order.items) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.qty);
+      for (const item of [...order.items, ...(order.pending_additional_items ?? [])]) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.qty);
     }
     return quantities;
   }, [orders, target.table_no]);
@@ -1319,7 +1749,7 @@ function AddServiceModal({
                             {unavailable ? <span className="mt-1 inline-flex rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">Kapalı</span> : null}
                           </span>
                           <span className="self-center text-right">
-                            <span className="block whitespace-nowrap text-sm font-extrabold text-primary">{currency(product.price)}</span>
+                            <span className="block whitespace-nowrap text-sm font-black text-primary">{currency(product.price)}</span>
                             <span className="mt-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary">
                               <Plus className="h-4 w-4" />
                             </span>
@@ -1346,10 +1776,12 @@ function OrderSheet({
   onStatus,
   onPayment,
   onUndoPayment,
+  onCancelPending,
   onDelete,
   onItem,
   onAddService,
   onMove,
+  onNote,
   groupId,
   loadingActions = {}
 }: {
@@ -1360,10 +1792,12 @@ function OrderSheet({
   onStatus: (status: OrderStatus) => void;
   onPayment: (type: PaymentType) => void;
   onUndoPayment?: () => void;
+  onCancelPending?: () => void;
   onDelete: () => void;
   onItem: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
   onAddService?: () => void;
   onMove?: () => void;
+  onNote?: (note: string) => void | Promise<boolean>;
   groupId?: string;
   loadingActions?: Record<string, boolean>;
 }) {
@@ -1372,6 +1806,13 @@ function OrderSheet({
   const pending = order.pending_additional_items ?? [];
   const [closeOrderConfirmOpen, setCloseOrderConfirmOpen] = useState(false);
   const [deleteOrderConfirmOpen, setDeleteOrderConfirmOpen] = useState(false);
+  const [note, setNote] = useState(order.note ?? "");
+  const [noteSaveState, setNoteSaveState] = useState<"idle" | "saved">("idle");
+
+  useEffect(() => {
+    setNote(order.note ?? "");
+    setNoteSaveState("idle");
+  }, [order.note]);
 
   const isStatusLoading = groupId 
     ? (loadingActions[`group-status-${groupId}`] ?? false)
@@ -1393,7 +1834,9 @@ function OrderSheet({
             <p className="font-display text-4xl font-bold text-primary">{order.table_no}</p>
           </div>
           <div className="min-w-0 flex-1">
-            <span className={cn("inline-flex rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider", statusMeta[order.status].chip)}>{statusMeta[order.status].label}</span>
+            <select value={order.status} onChange={(event) => onStatus(event.target.value as OrderStatus)} disabled={isStatusLoading} aria-label="Sipariş durumu" className={cn("rounded-full border-0 px-3 py-1 text-xs font-bold uppercase tracking-wider outline-none", statusMeta[order.status].chip)}>
+              {editableOrderStatuses.map((status) => <option key={status} value={status}>{statusMeta[status].label}</option>)}
+            </select>
             <p className="mt-1 text-xs text-muted-foreground">{displayTime(order.created_at)} · {order.items.reduce((sum, item) => sum + item.qty, 0)} ürün</p>
           </div>
           {groupMembers?.length ? <p className="hidden rounded-full bg-primary/10 px-2 py-1 text-[10px] font-bold text-primary sm:inline-flex"><Link2 className="mr-1 h-3 w-3" /> {groupMembers.join(" + ")}</p> : null}
@@ -1412,7 +1855,8 @@ function OrderSheet({
           {pending.length ? (
             <section className="rounded-2xl border border-[color:var(--success)]/30 bg-[color:var(--success)]/10 p-4">
               <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-[color:var(--success)]">Onay Bekleyen Ek Sipariş</h3>
-              <ItemList items={pending} readonly />
+              <ItemList items={pending} readonly delta />
+              {onCancelPending ? <button onClick={onCancelPending} disabled={isStatusLoading} className="mt-3 h-11 w-full rounded-xl bg-secondary text-sm font-bold text-foreground">Değişiklikleri İptal Et</button> : null}
               <button onClick={() => onStatus("approved")} disabled={isStatusLoading} className="mt-3 h-11 w-full rounded-xl bg-[color:var(--success)] text-sm font-bold text-[color:var(--success-foreground)] flex items-center justify-center gap-2">
                 {isStatusLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Ek Siparişi Onayla
@@ -1424,6 +1868,19 @@ function OrderSheet({
             <h3 className="mb-3 text-sm font-bold uppercase tracking-wider text-muted-foreground">Ürünler</h3>
             <ItemList items={order.items} orderId={order.id} onItem={onItem} />
           </section>
+
+          {onNote ? (
+            <section className="rounded-xl border border-border bg-background p-2.5">
+              <label className="grid gap-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Sipariş Notu</span>
+                <textarea value={note} onChange={(event) => { setNoteSaveState("idle"); setNote(event.target.value.slice(0, 500)); }} rows={1} placeholder="İnce hamur, extra peynir..." className="w-full resize-none rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm outline-none focus:border-primary" />
+              </label>
+              <button onClick={async () => { const result = await onNote(note); if (result === false) return; setNoteSaveState("saved"); window.setTimeout(() => setNoteSaveState("idle"), 1800); }} className={cn("mt-1.5 inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-bold transition", noteSaveState === "saved" ? "bg-[color:var(--success)] text-[color:var(--success-foreground)]" : "bg-secondary text-foreground hover:bg-secondary/80 active:scale-95")}>
+                {noteSaveState === "saved" ? <Check className="h-3.5 w-3.5" /> : null}
+                {noteSaveState === "saved" ? "Kaydedildi" : "Notu Kaydet"}
+              </button>
+            </section>
+          ) : null}
 
           <section className="grid gap-2 rounded-2xl bg-secondary/50 p-4 text-sm">
             <div className="flex justify-between">
@@ -1446,10 +1903,10 @@ function OrderSheet({
             {order.status === "ready" ? <ActionButton icon={<Check className="h-4 w-4" />} label="Servis Edildi" onClick={() => onStatus("served")} className="bg-amber-500 text-white" loading={isStatusLoading} /> : null}
             {onAddService ? <ActionButton icon={<Plus className="h-4 w-4" />} label="Servis Ekle" onClick={onAddService} className="bg-secondary text-foreground" /> : null}
             {onMove ? <ActionButton icon={<ArrowRightLeft className="h-4 w-4" />} label="Taşı" onClick={onMove} className="bg-secondary text-foreground" /> : null}
-            <ActionButton icon={<Wallet className="h-4 w-4" />} label="Nakit" onClick={() => onPayment("cash")} className="bg-[color:var(--success)] text-[color:var(--success-foreground)]" disabled={remaining <= 0} />
-            <ActionButton icon={<CreditCard className="h-4 w-4" />} label="Kart" onClick={() => onPayment("card")} className="bg-primary text-primary-foreground" disabled={remaining <= 0} />
+            <ActionButton icon={<Wallet className="h-4 w-4" />} label="Nakit" onClick={() => onPayment("cash")} className="bg-[color:var(--success)] text-[color:var(--success-foreground)]" disabled={remaining <= 0 || pending.length > 0} />
+            <ActionButton icon={<CreditCard className="h-4 w-4" />} label="Kart" onClick={() => onPayment("card")} className="bg-primary text-primary-foreground" disabled={remaining <= 0 || pending.length > 0} />
             {order.payments.length > 0 && onUndoPayment ? <ActionButton icon={<Minus className="h-4 w-4" />} label="Son Ödemeyi Geri Al" onClick={onUndoPayment} className="bg-amber-500/15 text-amber-700" loading={isUndoLoading} /> : null}
-            <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => remaining > 0 ? setCloseOrderConfirmOpen(true) : onStatus("completed")} className="bg-secondary text-foreground" loading={isStatusLoading} />
+            <ActionButton icon={<Lock className="h-4 w-4" />} label="Masayı Kapat" onClick={() => { if (remaining > 0) setCloseOrderConfirmOpen(true); else { onClose(); onStatus("completed"); } }} className="bg-secondary text-foreground" disabled={pending.length > 0} />
             <ActionButton icon={<Trash2 className="h-4 w-4" />} label="Siparişi Sil" onClick={() => setDeleteOrderConfirmOpen(true)} className="bg-destructive/10 text-destructive" />
             <ActionButton icon={<X className="h-4 w-4" />} label="Geri Dön" onClick={onClose} className="bg-secondary text-foreground" />
           </div>
@@ -1461,7 +1918,7 @@ function OrderSheet({
           message="Bu sipariş için henüz ödeme alınmadı. Masayı şimdi kapatmak siparişi iptal edilmiş kabul eder. Devam edilsin mi?"
           confirmLabel="İptal edilmiş kabul et"
           onCancel={() => setCloseOrderConfirmOpen(false)}
-          onConfirm={() => { setCloseOrderConfirmOpen(false); onStatus("cancelled"); }}
+          onConfirm={() => { setCloseOrderConfirmOpen(false); onClose(); onStatus("cancelled"); }}
         />
       ) : null}
       {deleteOrderConfirmOpen ? (
@@ -1481,11 +1938,13 @@ function ItemList({
   items,
   orderId,
   readonly,
+  delta,
   onItem
 }: {
   items: OrderItem[];
   orderId?: string;
   readonly?: boolean;
+  delta?: boolean;
   onItem?: (orderId: string, itemId: string, action: string, flag?: ItemFlag | null) => void;
 }) {
   return (
@@ -1493,13 +1952,13 @@ function ItemList({
       {items.map((item) => (
         <li key={item.id} className={cn("p-3", item.flag && "opacity-70")}>
           <div className="flex items-start gap-3">
-            <span className="flex h-8 min-w-8 items-center justify-center rounded-full bg-secondary text-sm font-bold">{item.qty}</span>
+            <span className={cn("flex h-8 min-w-8 items-center justify-center rounded-full text-sm font-bold", item.qty < 0 ? "bg-destructive/10 text-destructive" : delta ? "bg-[color:var(--success)]/15 text-[color:var(--success)]" : "bg-secondary")}>{delta && item.qty > 0 ? `+${item.qty}` : item.qty}</span>
             <div className="min-w-0 flex-1">
               <p className={cn("font-semibold leading-snug", item.flag && "line-through")}>{baseName(item.name)}</p>
               {variants(item.name).length ? <p className="text-xs text-muted-foreground">{variants(item.name).join(", ")}</p> : null}
               {item.flag ? <span className="mt-1 inline-flex rounded-full bg-muted px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{item.flag}</span> : null}
             </div>
-            <span className="shrink-0 font-bold text-primary">{currency(item.price * item.qty)}</span>
+            <span className={cn("shrink-0 font-black", item.qty < 0 ? "text-destructive" : "text-primary")}>{currency(item.price * item.qty)}</span>
           </div>
           {!readonly && orderId && onItem ? (
             <div className="mt-3 flex flex-wrap gap-2">
@@ -1576,6 +2035,7 @@ function ConfirmModal({
 }
 
 function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlug: string }) {
+  const queryClient = useQueryClient();
   const [dayOffset, setDayOffset] = useState(0);
   const [reportTab, setReportTab] = useState<"summary" | "expenses" | "orders" | "payments" | "products" | "staff">("summary");
   const [expenseForm, setExpenseForm] = useState({ category: "Genel", description: "", amount: "", payment_type: "cash" as ExpensePaymentType });
@@ -1587,26 +2047,28 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
   const registerQuery = useQuery({
     queryKey: ["register", restaurantSlug, range.date],
     queryFn: async () => {
-      const [ordersResponse, closureResponse, expensesResponse] = await Promise.all([
+      const [ordersResponse, closureResponse, expensesResponse, logsResponse] = await Promise.all([
         fetch(`/api/orders?startIso=${encodeURIComponent(range.startIso)}&endIso=${encodeURIComponent(range.endIso)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
         fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
-        fetch(`/api/expenses?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`)
+        fetch(`/api/expenses?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`),
+        fetch(`/api/logs?restaurant=${encodeURIComponent(restaurantSlug)}`)
       ]);
-      if (![ordersResponse, closureResponse, expensesResponse].every((response) => response.ok)) throw new Error("Adisyon verileri alınamadı.");
-      const [ordersJson, closureJson, expensesJson] = await Promise.all([
+      if (![ordersResponse, closureResponse, expensesResponse, logsResponse].every((response) => response.ok)) throw new Error("Adisyon verileri alınamadı.");
+      const [ordersJson, closureJson, expensesJson, logsJson] = await Promise.all([
         ordersResponse.json() as Promise<{ orders: Order[] }>,
         closureResponse.json() as Promise<{ closure: { closed_at: string } | null }>,
-        expensesResponse.json() as Promise<{ expenses: Expense[] }>
+        expensesResponse.json() as Promise<{ expenses: Expense[] }>,
+        logsResponse.json() as Promise<{ logs: OperationLog[] }>
       ]);
-      return { orders: ordersJson.orders, closure: closureJson.closure, expenses: expensesJson.expenses };
+      return { orders: ordersJson.orders, closure: closureJson.closure, expenses: expensesJson.expenses, logs: logsJson.logs };
     }
   });
   const orders = registerQuery.data?.orders ?? [];
   const expenses = registerQuery.data?.expenses ?? [];
+  const logs = registerQuery.data?.logs ?? [];
   const closure = registerQuery.data?.closure ?? null;
   const loading = registerQuery.isPending;
   const refreshing = registerQuery.isFetching && Boolean(registerQuery.data);
-  const load = registerQuery.refetch;
 
   const closedOrders = orders.filter((order) => order.status === "completed" || order.status === "paid");
   const revenue = closedOrders.reduce((sum, order) => sum + Number(order.total), 0);
@@ -1620,6 +2082,28 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
   const waitingOrders = orders.filter((order) => order.status === "new").length;
   const emptyTables = Math.max(0, Number(settingsTableCount()) - openTables);
   const paymentRows = orders.flatMap((order, orderIndex) => order.payments.map((payment) => ({ order, payment, orderNo: `A${orderIndex + 1}` })));
+  const staffTotals = Array.from(paymentRows.reduce((map, row) => {
+    const name = row.payment.staff_name?.trim() || "Belirtilmemiş";
+    const current = map.get(name) ?? { name, amount: 0, count: 0 };
+    current.amount += Number(row.payment.amount);
+    current.count += 1;
+    map.set(name, current);
+    return map;
+  }, new Map<string, { name: string; amount: number; count: number }>()).values()).sort((left, right) => right.amount - left.amount);
+  const staffActionTotals = Array.from(logs.filter((log) => {
+    const at = new Date(log.created_at).getTime();
+    return at >= new Date(range.startIso).getTime() && at < new Date(range.endIso).getTime();
+  }).reduce((map, log) => {
+    const name = log.staff_name?.trim() || "Belirtilmemiş";
+    const current = map.get(name) ?? { name, count: 0, amount: 0, ordersCreated: 0, ordersConfirmed: 0, tablesClosed: 0 };
+    current.count += 1;
+    current.amount += Number(log.amount ?? 0);
+    if (["Yeni Sipariş", "Siparişe Ek", "Ek Sipariş Bekliyor"].includes(log.action_type)) current.ordersCreated += 1;
+    if (["Sipariş Onaylandı", "Siparişe Ek Onaylandı"].includes(log.action_type)) current.ordersConfirmed += 1;
+    if (log.action_type === "Masa Kapatıldı") current.tablesClosed += 1;
+    map.set(name, current);
+    return map;
+  }, new Map<string, { name: string; count: number; amount: number; ordersCreated: number; ordersConfirmed: number; tablesClosed: number }>()).values()).sort((left, right) => right.count - left.count);
   const productRows = Array.from(orders.flatMap((order) => order.items).reduce((map, item) => {
     const key = baseName(item.name);
     const current = map.get(key) ?? { name: key, qty: 0, total: 0 };
@@ -1636,41 +2120,86 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
   const saveExpense = async () => {
     const amount = Number(expenseForm.amount.replace(",", "."));
     if (!Number.isFinite(amount) || amount <= 0) return;
-    await fetch("/api/expenses", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        date: range.date,
-        category: "Genel",
-        description: expenseForm.description.trim(),
-        amount,
-        payment_type: expenseForm.payment_type,
-        restaurantSlug
-      })
-    });
+    const previous = registerQuery.data;
+    const optimistic: Expense = {
+      id: `optimistic:${Date.now()}`,
+      day_date: range.date,
+      category: "Genel",
+      description: expenseForm.description.trim(),
+      amount,
+      payment_type: expenseForm.payment_type,
+      staff_name: "Siz",
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    };
+    queryClient.setQueryData(["register", restaurantSlug, range.date], (current: typeof previous) => current ? { ...current, expenses: [optimistic, ...current.expenses] } : current);
     setExpenseForm({ category: "Genel", description: "", amount: "", payment_type: "cash" });
-    await load();
+    void (async () => {
+      try {
+        const response = await fetch("/api/expenses", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: range.date, category: "Genel", description: optimistic.description, amount, payment_type: optimistic.payment_type, restaurantSlug })
+        });
+        if (!response.ok) throw new Error("Harcama eklenemedi.");
+        void queryClient.invalidateQueries({ queryKey: ["register", restaurantSlug, range.date], refetchType: "none" });
+      } catch (error) {
+        queryClient.setQueryData(["register", restaurantSlug, range.date], previous);
+        toast.error(error instanceof Error ? error.message : "Harcama eklenemedi.");
+      }
+    })();
   };
 
   const removeExpense = async (expenseId: string) => {
-    await fetch(`/api/expenses?id=${encodeURIComponent(expenseId)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
-    await load();
+    const previous = registerQuery.data;
+    queryClient.setQueryData(["register", restaurantSlug, range.date], (current: typeof previous) => current ? { ...current, expenses: current.expenses.filter((expense) => expense.id !== expenseId) } : current);
+    void (async () => {
+      try {
+        const response = await fetch(`/api/expenses?id=${encodeURIComponent(expenseId)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Harcama silinemedi.");
+        void queryClient.invalidateQueries({ queryKey: ["register", restaurantSlug, range.date], refetchType: "none" });
+      } catch (error) {
+        queryClient.setQueryData(["register", restaurantSlug, range.date], previous);
+        toast.error(error instanceof Error ? error.message : "Harcama silinemedi.");
+      }
+    })();
   };
 
   const confirmCloseRegister = async () => {
-    await fetch("/api/day-closures", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: range.date, restaurantSlug })
-    });
+    const previous = registerQuery.data;
+    const closedAt = new Date().toISOString();
+    queryClient.setQueryData(["register", restaurantSlug, range.date], (current: typeof previous) => current ? { ...current, closure: { closed_at: closedAt } } : current);
     setCloseConfirmOpen(false);
-    await load();
+    void (async () => {
+      try {
+        const response = await fetch("/api/day-closures", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ date: range.date, restaurantSlug })
+        });
+        if (!response.ok) throw new Error("Kasa kapatılamadı.");
+        void queryClient.invalidateQueries({ queryKey: ["register", restaurantSlug, range.date], refetchType: "none" });
+      } catch (error) {
+        queryClient.setQueryData(["register", restaurantSlug, range.date], previous);
+        toast.error(error instanceof Error ? error.message : "Kasa kapatılamadı.");
+      }
+    })();
   };
 
   const confirmReopenRegister = async () => {
-    await fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
+    const previous = registerQuery.data;
+    queryClient.setQueryData(["register", restaurantSlug, range.date], (current: typeof previous) => current ? { ...current, closure: null } : current);
     setReopenConfirmOpen(false);
-    await load();
+    void (async () => {
+      try {
+        const response = await fetch(`/api/day-closures?date=${encodeURIComponent(range.date)}&restaurant=${encodeURIComponent(restaurantSlug)}`, { method: "DELETE" });
+        if (!response.ok) throw new Error("Kasa yeniden açılamadı.");
+        void queryClient.invalidateQueries({ queryKey: ["register", restaurantSlug, range.date], refetchType: "none" });
+      } catch (error) {
+        queryClient.setQueryData(["register", restaurantSlug, range.date], previous);
+        toast.error(error instanceof Error ? error.message : "Kasa yeniden açılamadı.");
+      }
+    })();
   };
 
   const exportCSV = () => {
@@ -1683,7 +2212,7 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
         ready: "Mutfakta Hazır",
         served: "Servis Edildi",
         paid: "Ödeme Alındı",
-        completed: "Tamamlandı",
+        completed: "Ödeme Alındı",
         cancelled: "İptal Edildi"
       };
 
@@ -1846,7 +2375,7 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
           <div className="px-2">
             <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Adisyon</p>
             <p className="font-bold tabular-nums">{range.label}</p>
-            {closure ? <p className="text-[10px] font-semibold text-muted-foreground">Kapatıldı {displayTime(closure.closed_at)}</p> : null}
+            {closure ? <p className="text-[10px] font-semibold text-destructive">Kasa kapalı · Yeni sipariş alınmaz · {displayTime(closure.closed_at)}</p> : null}
           </div>
           <button onClick={() => setDayOffset((value) => Math.min(0, value + 1))} disabled={dayOffset === 0} className="flex h-9 w-9 items-center justify-center rounded-full bg-secondary disabled:opacity-40">›</button>
         </div>
@@ -1913,6 +2442,22 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
         <Metric label="Net Nakit" value={currency(netCash)} />
       </div>
       <TableStatusSummary openTables={openTables} waitingOrders={waitingOrders} emptyTables={emptyTables} />
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold uppercase tracking-wider">Personel tahsilatı</h2>
+          <span className="text-xs text-muted-foreground">{range.label}</span>
+        </div>
+        {staffTotals.length ? (
+          <ul className="mt-3 divide-y divide-border">
+            {staffTotals.map((staff) => (
+              <li key={staff.name} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <span className="font-semibold">{staff.name}</span>
+                <span className="text-right"><strong className="font-black text-primary">{currency(staff.amount)}</strong> <span className="text-xs text-muted-foreground">{staff.count} hesap</span></span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="mt-3 text-sm text-muted-foreground">Bu dönemde personel tahsilatı yok.</p>}
+      </section>
         </>
       ) : null}
 
@@ -1947,7 +2492,7 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
               <li key={expense.id} className="grid gap-3 px-5 py-3 text-sm sm:grid-cols-[1fr_auto_auto] sm:items-center">
                 <div className="min-w-0">
                   <p className="font-bold">{expense.description || "Harcama"}</p>
-                  <p className="truncate text-xs text-muted-foreground">{displayTime(expense.created_at)}</p>
+                  <p className="truncate text-xs text-muted-foreground">{displayTime(expense.created_at)}{expense.staff_name ? ` · ${expense.staff_name}` : ""}</p>
                 </div>
                 <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
                   {expense.payment_type === "cash" ? "Nakit" : expense.payment_type === "card" ? "Kart" : expense.payment_type === "transfer" ? "Havale" : "Diğer"}
@@ -1986,7 +2531,7 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-semibold">{order.items.slice(0, 2).map((item) => `${item.qty}x ${baseName(item.name)}`).join(", ")}</p>
-                  <p className="truncate text-xs text-muted-foreground">{displayTime(order.created_at)} · {order.items.reduce((sum, item) => sum + item.qty, 0)} ürün</p>
+                  <p className="truncate text-xs text-muted-foreground">{displayTime(order.created_at)} · {order.items.reduce((sum, item) => sum + item.qty, 0)} ürün{order.note ? ` · Not: ${order.note}` : ""}</p>
                 </div>
                 <span className={cn("hidden rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider sm:inline-flex", statusMeta[order.status].chip)}>{statusMeta[order.status].label}</span>
                 <span className={cn("shrink-0 font-extrabold", order.status === "cancelled" && "text-muted-foreground line-through")}>{currency(order.total)}</span>
@@ -1999,7 +2544,7 @@ function RegisterView({ role, restaurantSlug }: { role: StaffRole; restaurantSlu
 
       {reportTab === "payments" ? <PaymentsReport rows={paymentRows} /> : null}
       {reportTab === "products" ? <ProductReport rows={productRows} /> : null}
-      {reportTab === "staff" ? <StaffReport /> : null}
+      {reportTab === "staff" ? <StaffReport rows={staffTotals} actions={staffActionTotals} /> : null}
 
       {closeConfirmOpen ? (
         <ConfirmModal
@@ -2056,7 +2601,7 @@ function TableStatusSummary({ openTables, waitingOrders, emptyTables }: { openTa
   );
 }
 
-function PaymentsReport({ rows }: { rows: Array<{ order: Order; payment: { type: PaymentType; amount: number; at: string }; orderNo: string }> }) {
+function PaymentsReport({ rows }: { rows: Array<{ order: Order; payment: { type: PaymentType; amount: number; at: string; staff_name?: string | null }; orderNo: string }> }) {
   return (
     <section className="overflow-hidden rounded-3xl border border-border bg-card shadow-[var(--shadow-soft)]">
       <header className="flex items-center gap-2 border-b border-border px-5 py-3">
@@ -2065,10 +2610,11 @@ function PaymentsReport({ rows }: { rows: Array<{ order: Order; payment: { type:
       </header>
       <ul className="divide-y divide-border">
         {rows.length ? rows.map((row, index) => (
-          <li key={`${row.order.id}:${index}`} className="grid grid-cols-[70px_1fr_130px_auto] gap-3 px-5 py-3 text-sm">
+          <li key={`${row.order.id}:${index}`} className="grid gap-1 px-5 py-3 text-sm sm:grid-cols-[70px_1fr_130px_1fr_auto] sm:items-center sm:gap-3">
             <span className="font-bold text-primary">{row.orderNo}</span>
             <span>Masa {row.order.table_no}</span>
             <span className="font-bold">{row.payment.type === "cash" ? "Nakit" : "Kredi Kartı"}</span>
+            <span className="text-xs text-muted-foreground">{row.payment.staff_name ? `Personel: ${row.payment.staff_name}` : "Personel belirtilmemiş"}</span>
             <span className="text-right font-extrabold">{currency(row.payment.amount)}</span>
           </li>
         )) : <li className="p-6 text-center text-sm text-muted-foreground">Ödeme yok.</li>}
@@ -2097,11 +2643,23 @@ function ProductReport({ rows }: { rows: Array<{ name: string; qty: number; tota
   );
 }
 
-function StaffReport() {
+function StaffReport({ rows, actions }: { rows: Array<{ name: string; amount: number; count: number }>; actions: Array<{ name: string; count: number; amount: number; ordersCreated: number; ordersConfirmed: number; tablesClosed: number }> }) {
   return (
     <section className="rounded-3xl border border-border bg-card p-6 shadow-[var(--shadow-soft)]">
       <h2 className="text-sm font-bold uppercase tracking-wider">Personel Raporu</h2>
-      <p className="mt-4 text-sm text-muted-foreground">Personel bazlı rapor için sipariş ve ödeme kayıtlarına personel bilgisi yazılması gerekir.</p>
+      {actions.length ? <ul className="mt-4 divide-y divide-border">{actions.map((row) => {
+        const payment = rows.find((item) => item.name === row.name);
+        return <li key={row.name} className="grid gap-2 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <span className="font-semibold">{row.name}</span>
+          <span className="flex flex-wrap justify-start gap-x-3 gap-y-1 text-xs text-muted-foreground sm:justify-end">
+            <strong className="font-black text-primary">{row.count} işlem</strong>
+            <span>{row.ordersCreated} sipariş oluşturdu</span>
+            <span>{row.ordersConfirmed} sipariş onayladı</span>
+            <span>{row.tablesClosed} masa kapattı</span>
+            {payment ? <span>{currency(payment.amount)} tahsilat</span> : null}
+          </span>
+        </li>;
+      })}</ul> : <p className="mt-4 text-sm text-muted-foreground">Bu dönemde personel işlemi yok.</p>}
     </section>
   );
 }
@@ -2129,6 +2687,7 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
   const [expandedProductCategories, setExpandedProductCategories] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(availableCategories.map((category) => [category.id, category.id !== "İçecekler"]))
   );
+  const [settingsTab, setSettingsTab] = useState<"restaurant" | "qr" | "staff" | "products" | "stations">("restaurant");
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
 
   const setActionLoading = (key: string, isLoading: boolean) => {
@@ -2179,20 +2738,6 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
     setRestaurantChoices(settingsData.restaurantChoices);
     setTableKeys(settingsData.tableKeys);
   }, [settingsData]);
-
-  const saveTables = async () => {
-    setActionLoading("save-tables", true);
-    try {
-      const response = await fetch("/api/settings", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ total_tables: totalTables, restaurantSlug: selectedRestaurantSlug })
-      });
-      onSettings(((await response.json()) as { settings: { total_tables: number } }).settings);
-    } finally {
-      setActionLoading("save-tables", false);
-    }
-  };
 
   const saveTableKeys = async () => {
     setActionLoading("save-table-keys", true);
@@ -2263,6 +2808,12 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
       });
       if (response.ok) {
         setRestaurantForm(restaurantFormFromConfig((await response.json()) as RestaurantConfig));
+        const settingsResponse = await fetch("/api/settings", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ total_tables: totalTables, restaurantSlug: selectedRestaurantSlug })
+        });
+        if (settingsResponse.ok) onSettings(((await settingsResponse.json()) as { settings: { total_tables: number } }).settings);
       }
     } finally {
       setActionLoading("save-restaurant", false);
@@ -2396,20 +2947,6 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
     }
   };
 
-  const setStock = async (product: Product, stock_state: StockState | null) => {
-    setActionLoading(`product-stock-${product.id}-${stock_state ?? "null"}`, true);
-    try {
-      await fetch("/api/product-availability", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ product_key: productKey(product.name), stock_state, restaurantSlug: selectedRestaurantSlug })
-      });
-      await load();
-    } finally {
-      setActionLoading(`product-stock-${product.id}-${stock_state ?? "null"}`, false);
-    }
-  };
-
   const setDisabled = async (product: Product, mode: "today" | "forever" | null) => {
     setActionLoading(`product-disabled-${product.id}-${mode ?? "null"}`, true);
     try {
@@ -2433,6 +2970,18 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
   return (
     <main className="relative mx-auto max-w-6xl space-y-6 px-4 py-5">
       <RefreshIndicator visible={settingsQuery.isFetching && Boolean(settingsQuery.data)} />
+      <nav className="no-scrollbar flex gap-2 overflow-x-auto border-b border-border" aria-label="Ayarlar bölümleri">
+        {[
+          ["restaurant", "Restoran"],
+          ["qr", "QR / NFC"],
+          ["staff", "Personel"],
+          ["products", "Ürünler"],
+          ["stations", "Mutfak / Bar"]
+        ].map(([key, label]) => (
+          <button key={key} onClick={() => setSettingsTab(key as typeof settingsTab)} className={cn("shrink-0 border-b-2 px-4 py-2 text-sm font-bold", settingsTab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground")}>{label}</button>
+        ))}
+      </nav>
+      {settingsTab === "restaurant" ? (       
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-xl font-bold">Restoran Ayarları</h2>
         <div className="mt-4 grid gap-3 md:grid-cols-2">
@@ -2535,15 +3084,14 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
         <div className="mt-4 flex flex-wrap items-end gap-3">
           <label className="grid gap-1">
             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Masa Sayısı</span>
-            <input disabled={loadingActions["save-tables"]} value={totalTables} onChange={(event) => setTotalTables(Number(event.target.value))} type="number" min={1} max={200} className="h-11 w-32 rounded-xl border border-border bg-background px-3 font-bold" />
+            <input disabled={loadingActions["save-restaurant"]} value={totalTables} onChange={(event) => setTotalTables(Number(event.target.value))} type="number" min={1} max={200} className="h-11 w-32 rounded-xl border border-border bg-background px-3 font-bold" />
           </label>
-          <button onClick={saveTables} disabled={loadingActions["save-tables"]} className="h-11 rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground flex items-center justify-center gap-2">
-            {loadingActions["save-tables"] ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-            Kaydet
-          </button>
+          <p className="pb-2 text-xs text-muted-foreground">Restoranı Kaydet ile birlikte kaydedilir.</p>
         </div>
       </section>
+      ) : null}
 
+      {settingsTab === "qr" ? (
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
@@ -2563,7 +3111,9 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
           ))}
         </div>
       </section>
+      ) : null}
 
+      {settingsTab === "staff" ? (
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <div className="mb-4 flex items-center gap-2">
           <Users className="h-5 w-5 text-primary" />
@@ -2596,7 +3146,9 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
           ))}
         </ul>
       </section>
+      ) : null}
 
+      {settingsTab === "products" ? (
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -2757,7 +3309,9 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
           })}
         </div>
       </section>
+      ) : null}
 
+      {settingsTab === "stations" ? (
       <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
         <h2 className="text-xl font-bold">Mutfak / Bar Eşleme</h2>
         <div className="mt-4 space-y-4">
@@ -2772,15 +3326,12 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
                     const key = productKey(product.name);
                     const productAvailability = availability[key] ?? product.availability ?? null;
                     const disabled = isAvailabilityDisabled(productAvailability);
-                    const stockState = productAvailability?.stock_state ?? product.stockState ?? null;
                     return (
-                    <li key={product.id} className={cn("grid gap-3 px-4 py-3 sm:grid-cols-[1fr_auto]", (disabled || stockState === "out") && "bg-destructive/5")}>
+                    <li key={product.id} className={cn("grid gap-3 px-4 py-3 sm:grid-cols-[1fr_auto]", disabled && "bg-destructive/5")}>
                       <div className="min-w-0">
                         <span className="break-words font-medium">{product.name}</span>
                         <div className="mt-1 flex flex-wrap gap-1.5">
                           {disabled ? <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold uppercase text-destructive">Kapalı</span> : <span className="rounded-full bg-[color:var(--success)]/15 px-2 py-0.5 text-[10px] font-bold uppercase text-[color:var(--success)]">Aktif</span>}
-                          {stockState === "low" ? <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700">Az Kaldı</span> : null}
-                          {stockState === "out" ? <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold uppercase text-destructive">Tükendi</span> : null}
                         </div>
                       </div>
                       <div className="flex flex-wrap justify-start gap-1.5 sm:justify-end">
@@ -2797,26 +3348,6 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
                               disabled={isBtnLoading}
                               onClick={() => station(product.id, item.value)}
                               className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1 disabled:opacity-40", product.station === item.value ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
-                            >
-                              {isBtnLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
-                              {item.label}
-                            </button>
-                          );
-                        })}
-                        <span className="mx-1 hidden h-8 w-px bg-border sm:block" />
-                        {[
-                          { value: null, label: "Stokta" },
-                          { value: "low" as const, label: "Az" },
-                          { value: "out" as const, label: "Tükendi" }
-                        ].map((item) => {
-                          const actionKey = `product-stock-${product.id}-${item.value ?? "null"}`;
-                          const isBtnLoading = loadingActions[actionKey] ?? false;
-                          return (
-                            <button
-                              key={item.label}
-                              disabled={isBtnLoading}
-                              onClick={() => setStock(product, item.value)}
-                              className={cn("rounded-lg px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1 disabled:opacity-40", stockState === item.value || (!stockState && item.value === null) ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground")}
                             >
                               {isBtnLoading ? <Loader2 className="h-3 w-3 animate-spin" /> : null}
                               {item.label}
@@ -2856,6 +3387,7 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
           })}
         </div>
       </section>
+      ) : null}
 
       {deleteProductTarget ? (
         <ConfirmModal
@@ -2890,6 +3422,7 @@ function LogsView({ restaurantSlug }: { restaurantSlug: string }) {
             <span className="w-20 shrink-0 text-xs text-muted-foreground">{displayTime(log.created_at)}</span>
             <span className="w-16 shrink-0 font-display text-primary">{log.table_no ? `Masa ${log.table_no}` : ""}</span>
             <span className="min-w-0 flex-1 truncate">{log.action_type}</span>
+            {log.staff_name ? <span className="max-w-32 truncate text-xs font-semibold text-muted-foreground">{log.staff_name}</span> : null}
             {log.amount != null ? <span className="font-bold text-primary">{currency(log.amount)}</span> : null}
           </li>
         ))}

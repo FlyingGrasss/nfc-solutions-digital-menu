@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { recordPayment, reverseLastPayment, updateOrderStatus } from "@/lib/store";
+import { getServerSession } from "@/lib/auth";
+import { cancelPendingOrderChanges, recordPayment, reverseLastPayment, updateOrderNote, updateOrderStatus } from "@/lib/store";
 import type { OrderStatus, PaymentType } from "@/lib/types";
 
 const statuses: OrderStatus[] = ["new", "approved", "ready", "served", "paid", "completed", "cancelled"];
@@ -13,11 +14,20 @@ export async function PATCH(
     status?: OrderStatus;
     payment?: { type: PaymentType; amount: number };
     undoPayment?: boolean;
+    cancelPending?: boolean;
+    note?: string | null;
   };
 
   try {
+    const session = await getServerSession();
+
     if (body.undoPayment) {
-      const order = await reverseLastPayment(id);
+      const order = await reverseLastPayment(id, session?.name);
+      return NextResponse.json({ order });
+    }
+
+    if (body.cancelPending) {
+      const order = await cancelPendingOrderChanges(id, session?.name);
       return NextResponse.json({ order });
     }
 
@@ -30,14 +40,19 @@ export async function PATCH(
       if (!Number.isFinite(amount) || amount <= 0) {
         return NextResponse.json({ error: "Geçerli ödeme tutarı gerekli." }, { status: 400 });
       }
-      const order = await recordPayment(id, type, amount);
+      const order = await recordPayment(id, type, amount, session?.name);
+      return NextResponse.json({ order });
+    }
+
+    if (body.note !== undefined) {
+      const order = await updateOrderNote(id, body.note, session?.name);
       return NextResponse.json({ order });
     }
 
     if (!body.status || !statuses.includes(body.status)) {
       return NextResponse.json({ error: "Geçerli durum gerekli." }, { status: 400 });
     }
-    const order = await updateOrderStatus(id, body.status);
+    const order = await updateOrderStatus(id, body.status, session?.name);
     return NextResponse.json({ order });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "İşlem başarısız." }, { status: 404 });

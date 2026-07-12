@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "@/lib/auth";
 import { clearProductAvailability, listProductAvailability, patchProductAvailability } from "@/lib/store";
 import type { AvailabilityMode, StockState } from "@/lib/types";
 
@@ -27,12 +28,13 @@ export async function PATCH(request: NextRequest) {
   if (body.disabled_mode !== undefined && !modes.includes(body.disabled_mode)) {
     return NextResponse.json({ error: "Geçersiz kapanma türü." }, { status: 400 });
   }
+  const session = await getServerSession();
   const availability = await patchProductAvailability(body.product_key, {
     disabled: body.disabled,
     disabled_mode: body.disabled_mode,
     disabled_until: body.disabled_until,
     stock_state: body.stock_state
-  }, body.restaurantSlug);
+  }, body.restaurantSlug, session?.name);
   return NextResponse.json({ availability });
 }
 
@@ -41,6 +43,7 @@ export async function DELETE(request: NextRequest) {
   const productKey = searchParams.get("product_key");
   const restaurant = searchParams.get("restaurant");
   if (!productKey) return NextResponse.json({ error: "Ürün anahtarı gerekli." }, { status: 400 });
-  await clearProductAvailability(productKey, restaurant);
+  const session = await getServerSession();
+  await clearProductAvailability(productKey, restaurant, session?.name);
   return NextResponse.json({ ok: true });
 }

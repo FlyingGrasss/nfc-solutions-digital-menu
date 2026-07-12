@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createOrder, getRestaurantConfig, listOrders } from "@/lib/store";
+import { createOrder, getDayClosure, getRestaurantConfig, listOrders } from "@/lib/store";
 import type { OrderItem } from "@/lib/types";
 import { tableCookieName, verifyTableToken, getServerSession } from "@/lib/auth";
+import { todayRangeIstanbul } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -36,6 +37,9 @@ export async function POST(request: NextRequest) {
   }
 
   const config = await getRestaurantConfig(body.restaurantSlug);
+  if (await getDayClosure(todayRangeIstanbul().date, body.restaurantSlug)) {
+    return NextResponse.json({ error: "Kasa kapalı. Yeni gün açılana kadar sipariş alınamaz." }, { status: 409 });
+  }
   if (!config.restaurant.orderingEnabled) {
     return NextResponse.json({ error: "Masada sipariş şu anda kapalı." }, { status: 403 });
   }
