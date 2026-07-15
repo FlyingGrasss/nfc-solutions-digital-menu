@@ -71,6 +71,8 @@ model Order {
   id                       String   @id @default(uuid()) @db.Uuid
   restaurant_id            String?  @db.Uuid
   table_no                 String
+  order_type               String   @default("primary")
+  parent_order_id         String?  @db.Uuid
   items                    Json     @default("[]")
   pending_additional_items Json?
   pending_previous_status  String?
@@ -85,6 +87,7 @@ model Order {
   @@index([restaurant_id, status, created_at(sort: Desc)])
   @@index([status, created_at(sort: Desc)])
   @@index([table_no, status])
+  @@index([restaurant_id, table_no, order_type, status])
   @@map("orders")
 }
 
@@ -177,6 +180,17 @@ model Expense {
   @@map("expenses")
 }
 
+model ExpenseCategory {
+  id            String   @id @default(uuid()) @db.Uuid
+  restaurant_id String   @db.Uuid
+  name          String
+  created_at    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([restaurant_id, name])
+  @@index([restaurant_id, name])
+  @@map("expense_categories")
+}
+
 model TableGroup {
   id              String   @id @default(uuid()) @db.Uuid
   restaurant_id   String?  @db.Uuid
@@ -207,8 +221,10 @@ model StockItem {
   id              String   @id @default(uuid()) @db.Uuid
   restaurant_id   String   @db.Uuid
   name            String
+  category        String   @default("Genel")
   unit            String   @default("adet")
   quantity        Decimal  @default(0) @db.Decimal
+  order_quantity  Decimal  @default(0) @db.Decimal
   minimum_quantity Decimal @default(0) @db.Decimal
   created_at      DateTime @default(now()) @db.Timestamptz
   updated_at      DateTime @default(now()) @updatedAt @db.Timestamptz
@@ -216,6 +232,17 @@ model StockItem {
   @@unique([restaurant_id, name])
   @@index([restaurant_id, name])
   @@map("stock_items")
+}
+
+model StockCategory {
+  id            String   @id @default(uuid()) @db.Uuid
+  restaurant_id String   @db.Uuid
+  name          String
+  created_at    DateTime @default(now()) @db.Timestamptz
+
+  @@unique([restaurant_id, name])
+  @@index([restaurant_id, name])
+  @@map("stock_categories")
 }
 
 model PushSubscription {

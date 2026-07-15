@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { deleteProduct, listProducts, patchProductAvailability, updateProductStation, upsertProduct } from "@/lib/store";
 import type { Product, Station, StockState } from "@/lib/types";
 import { productKey } from "@/lib/utils";
@@ -14,14 +14,18 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as Partial<Product> & { restaurantSlug?: string | null };
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  if (!access.ok) return restaurantAuthResponse(access);
   const product = normalizeProductBody(body);
   if (!product.ok) return NextResponse.json({ error: product.error }, { status: 400 });
-  const row = await upsertProduct(product.value, body.restaurantSlug);
+  const row = await upsertProduct(product.value, access.session.restaurantSlug);
   return NextResponse.json({ product: row }, { status: 201 });
 }
 
 export async function PATCH(request: NextRequest) {
   const body = (await request.json()) as Partial<Product> & { station?: Station; stockState?: StockState | null; restaurantSlug?: string | null };
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  if (!access.ok) return restaurantAuthResponse(access);
   if (!body.id) {
     return NextResponse.json({ error: "Ürün gerekli." }, { status: 400 });
   }
@@ -35,17 +39,16 @@ export async function PATCH(request: NextRequest) {
   if (body.category || body.description !== undefined || body.price !== undefined || body.image || body.subcategory !== undefined || body.nutrition !== undefined) {
     const product = normalizeProductBody(body);
     if (!product.ok) return NextResponse.json({ error: product.error }, { status: 400 });
-    const row = await upsertProduct(product.value, body.restaurantSlug);
+    const row = await upsertProduct(product.value, access.session.restaurantSlug);
     return NextResponse.json({ product: row });
   }
 
-  let product = body.station !== undefined ? await updateProductStation(body.id, body.station, body.restaurantSlug) : null;
+  let product = body.station !== undefined ? await updateProductStation(body.id, body.station, access.session.restaurantSlug) : null;
   if (body.stockState !== undefined && body.name) {
-    const session = await getServerSession();
-    await patchProductAvailability(productKey(body.name), { stock_state: body.stockState }, body.restaurantSlug, session?.name);
+    await patchProductAvailability(productKey(body.name), { stock_state: body.stockState }, access.session.restaurantSlug, access.session.name);
   }
   if (!product) {
-    const products = await listProducts(body.restaurantSlug);
+    const products = await listProducts(access.session.restaurantSlug);
     product = products.find((row: Product) => row.id === body.id) ?? null;
   }
   return NextResponse.json({ product });
@@ -55,7 +58,9 @@ export async function DELETE(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Ürün gerekli." }, { status: 400 });
-  const product = await deleteProduct(id, searchParams.get("restaurant"));
+  const access = await authorizeRestaurantSession(searchParams.get("restaurant"), request);
+  if (!access.ok) return restaurantAuthResponse(access);
+  const product = await deleteProduct(id, access.session.restaurantSlug);
   return NextResponse.json({ product });
 }
 

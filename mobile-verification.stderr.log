@@ -1,0 +1,158 @@
+$ next dev
+Gemini expense parse failed Error [BadRequestError]: 400 The value 'text' is not supported for 'type' at 'input[1]'. Supported values: 'content', 'code_execution_call', 'thought', 'file_search_call', 'url_context_call', 'elicitation_result', 'file_search_result', 'mcp_server_tool_result', 'function_result', 'google_maps_call', 'retrieval_call', 'google_search_result', 'google_maps_result', 'custom_extensions', 'elicitation_call', 'user_input', 'retrieval_result', 'code_execution_result', 'function_call', 'mcp_server_tool_call', 'google_search_call', 'url_context_result', 'compaction', 'transcription', 'model_output'.
+    at async POST (app\api\expenses\parse\route.ts:168:23)
+  166 |     for (let attempt = 0; attempt < 2; attempt += 1) {
+  167 |       try {
+> 168 |         interaction = await ai.interactions.create({
+      |                       ^
+  169 |           model,
+  170 |           input,
+  171 |           store: false, {
+  status: 400,
+  headers: Headers {
+    vary: 'Origin, X-Origin, Referer',
+    'content-type': 'application/json; charset=UTF-8',
+    'content-encoding': 'gzip',
+    date: 'Wed, 15 Jul 2026 09:46:49 GMT',
+    server: 'scaffolding on HTTPServer2',
+    'content-length': '285',
+    'x-xss-protection': '0',
+    'x-frame-options': 'SAMEORIGIN',
+    'x-content-type-options': 'nosniff',
+    'server-timing': 'gfet4t7; dur=91',
+    'alt-svc': 'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'
+  },
+  error: {
+    httpMeta: {
+      response: Response {
+        status: 400,
+        statusText: '',
+        headers: Headers {
+          vary: 'Origin, X-Origin, Referer',
+          'content-type': 'application/json; charset=UTF-8',
+          'content-encoding': 'gzip',
+          date: 'Wed, 15 Jul 2026 09:46:49 GMT',
+          server: 'scaffolding on HTTPServer2',
+          'content-length': '285',
+          'x-xss-protection': '0',
+          'x-frame-options': 'SAMEORIGIN',
+          'x-content-type-options': 'nosniff',
+          'server-timing': 'gfet4t7; dur=91',
+          'alt-svc': 'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'
+        },
+        body: ReadableStream { locked: true, state: 'closed', supportsBYOB: true },
+        bodyUsed: true,
+        ok: false,
+        redirected: false,
+        type: 'basic',
+        url: 'https://generativelanguage.googleapis.com/v1/interactions'
+      },
+      request: Request {
+        method: 'POST',
+        url: 'https://generativelanguage.googleapis.com/v1/interactions',
+        headers: Headers {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          cookie: '',
+          'user-agent': 'speakeasy-sdk/typescript 2.4.1-preview.4 2.913.3 v1beta @google/genai'
+        },
+        destination: '',
+        referrer: 'about:client',
+        referrerPolicy: '',
+        mode: 'cors',
+        credentials: 'same-origin',
+        cache: 'default',
+        redirect: 'follow',
+        integrity: '',
+        keepalive: false,
+        isReloadNavigation: false,
+        isHistoryNavigation: false,
+        signal: AbortSignal { aborted: false }
+      }
+    },
+    error: {
+      message: "The value 'text' is not supported for 'type' at 'input[1]'. Supported values: 'content', 'code_execution_call', 'thought', 'file_search_call', 'url_context_call', 'elicitation_result', 'file_search_result', 'mcp_server_tool_result', 'function_result', 'google_maps_call', 'retrieval_call', 'google_search_result', 'google_maps_result', 'custom_extensions', 'elicitation_call', 'user_input', 'retrieval_result', 'code_execution_result', 'function_call', 'mcp_server_tool_call', 'google_search_call', 'url_context_result', 'compaction', 'transcription', 'model_output'.",
+      code: 'invalid_request'
+    }
+  },
+  statusCode: 400,
+  body: `{"error":{"message":"The value 'text' is not supported for 'type' at 'input[1]'. Supported values: 'content', 'code_execution_call', 'thought', 'file_search_call', 'url_context_call', 'elicitation_result', 'file_search_result', 'mcp_server_tool_result', 'function_result', 'google_maps_call', 'retrieval_call', 'google_search_result', 'google_maps_result', 'custom_extensions', 'elicitation_call', 'user_input', 'retrieval_result', 'code_execution_result', 'function_call', 'mcp_server_tool_call', 'google_search_call', 'url_context_result', 'compaction', 'transcription', 'model_output'.","code":"invalid_request"}}`,
+  contentType: 'application/json; charset=UTF-8',
+  rawResponse: Response {
+    status: 400,
+    statusText: '',
+    headers: Headers {
+      vary: 'Origin, X-Origin, Referer',
+      'content-type': 'application/json; charset=UTF-8',
+      'content-encoding': 'gzip',
+      date: 'Wed, 15 Jul 2026 09:46:49 GMT',
+      server: 'scaffolding on HTTPServer2',
+      'content-length': '285',
+      'x-xss-protection': '0',
+      'x-frame-options': 'SAMEORIGIN',
+      'x-content-type-options': 'nosniff',
+      'server-timing': 'gfet4t7; dur=91',
+      'alt-svc': 'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'
+    },
+    body: ReadableStream { locked: true, state: 'closed', supportsBYOB: true },
+    bodyUsed: true,
+    ok: false,
+    redirected: false,
+    type: 'basic',
+    url: 'https://generativelanguage.googleapis.com/v1/interactions'
+  },
+  [cause]: Error [CreateInteractionClientError]: The value 'text' is not supported for 'type' at 'input[1]'. Supported values: 'content', 'code_execution_call', 'thought', 'file_search_call', 'url_context_call', 'elicitation_result', 'file_search_result', 'mcp_server_tool_result', 'function_result', 'google_maps_call', 'retrieval_call', 'google_search_result', 'google_maps_result', 'custom_extensions', 'elicitation_call', 'user_input', 'retrieval_result', 'code_execution_result', 'function_call', 'mcp_server_tool_call', 'google_search_call', 'url_context_result', 'compaction', 'transcription', 'model_output'.
+      at async POST (app\api\expenses\parse\route.ts:168:23)
+    166 |     for (let attempt = 0; attempt < 2; attempt += 1) {
+    167 |       try {
+  > 168 |         interaction = await ai.interactions.create({
+        |                       ^
+    169 |           model,
+    170 |           input,
+    171 |           store: false, {
+    statusCode: 400,
+    body: `{"error":{"message":"The value 'text' is not supported for 'type' at 'input[1]'. Supported values: 'content', 'code_execution_call', 'thought', 'file_search_call', 'url_context_call', 'elicitation_result', 'file_search_result', 'mcp_server_tool_result', 'function_result', 'google_maps_call', 'retrieval_call', 'google_search_result', 'google_maps_result', 'custom_extensions', 'elicitation_call', 'user_input', 'retrieval_result', 'code_execution_result', 'function_call', 'mcp_server_tool_call', 'google_search_call', 'url_context_result', 'compaction', 'transcription', 'model_output'.","code":"invalid_request"}}`,
+    headers: Headers {
+      vary: 'Origin, X-Origin, Referer',
+      'content-type': 'application/json; charset=UTF-8',
+      'content-encoding': 'gzip',
+      date: 'Wed, 15 Jul 2026 09:46:49 GMT',
+      server: 'scaffolding on HTTPServer2',
+      'content-length': '285',
+      'x-xss-protection': '0',
+      'x-frame-options': 'SAMEORIGIN',
+      'x-content-type-options': 'nosniff',
+      'server-timing': 'gfet4t7; dur=91',
+      'alt-svc': 'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'
+    },
+    contentType: 'application/json; charset=UTF-8',
+    rawResponse: Response {
+      status: 400,
+      statusText: '',
+      headers: Headers {
+        vary: 'Origin, X-Origin, Referer',
+        'content-type': 'application/json; charset=UTF-8',
+        'content-encoding': 'gzip',
+        date: 'Wed, 15 Jul 2026 09:46:49 GMT',
+        server: 'scaffolding on HTTPServer2',
+        'content-length': '285',
+        'x-xss-protection': '0',
+        'x-frame-options': 'SAMEORIGIN',
+        'x-content-type-options': 'nosniff',
+        'server-timing': 'gfet4t7; dur=91',
+        'alt-svc': 'h3=":443"; ma=2592000,h3-29=":443"; ma=2592000'
+      },
+      body: ReadableStream { locked: true, state: 'closed', supportsBYOB: true },
+      bodyUsed: true,
+      ok: false,
+      redirected: false,
+      type: 'basic',
+      url: 'https://generativelanguage.googleapis.com/v1/interactions'
+    },
+    'data$': { httpMeta: [Object], error: [Object] },
+    error: {
+      message: "The value 'text' is not supported for 'type' at 'input[1]'. Supported values: 'content', 'code_execution_call', 'thought', 'file_search_call', 'url_context_call', 'elicitation_result', 'file_search_result', 'mcp_server_tool_result', 'function_result', 'google_maps_call', 'retrieval_call', 'google_search_result', 'google_maps_result', 'custom_extensions', 'elicitation_call', 'user_input', 'retrieval_result', 'code_execution_result', 'function_call', 'mcp_server_tool_call', 'google_search_call', 'url_context_result', 'compaction', 'transcription', 'model_output'.",
+      code: 'invalid_request'
+    }
+  }
+}

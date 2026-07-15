@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { addStaff, deleteStaff, listStaff } from "@/lib/store";
 import type { StaffRole } from "@/lib/types";
 
@@ -15,10 +16,12 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as { name?: string; password?: string; role?: StaffRole; restaurantSlug?: string | null };
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  if (!access.ok) return restaurantAuthResponse(access);
   if (!body.name?.trim() || !body.password || !body.role || !roles.includes(body.role)) {
     return NextResponse.json({ error: "Ad, şifre ve rol gerekli." }, { status: 400 });
   }
-  const member = await addStaff({ name: body.name.trim(), password: body.password, role: body.role, restaurantSlug: body.restaurantSlug });
+  const member = await addStaff({ name: body.name.trim(), password: body.password, role: body.role, restaurantSlug: access.session.restaurantSlug });
   return NextResponse.json({ member }, { status: 201 });
 }
 
@@ -28,6 +31,8 @@ export async function DELETE(request: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: "Personel id gerekli." }, { status: 400 });
   }
-  await deleteStaff(id, restaurant);
+  const access = await authorizeRestaurantSession(restaurant, request);
+  if (!access.ok) return restaurantAuthResponse(access);
+  await deleteStaff(id, access.session.restaurantSlug);
   return NextResponse.json({ ok: true });
 }

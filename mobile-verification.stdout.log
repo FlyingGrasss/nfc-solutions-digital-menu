@@ -1,0 +1,12 @@
+▲ Next.js 16.2.10 (Turbopack)
+- Local:         http://localhost:3000
+- Network:       http://192.168.1.120:3000
+- Environments: .env.local
+✓ Ready in 1244ms
+
+ POST /api/auth/mobile 200 in 1512ms (next.js: 439ms, application-code: 1073ms)
+ POST /api/auth/mobile 200 in 434ms (next.js: 7ms, application-code: 427ms)
+ POST /api/expenses/parse 502 in 1290ms (next.js: 217ms, application-code: 1072ms)
+ POST /api/auth/mobile 200 in 600ms (next.js: 70ms, application-code: 530ms)
+ POST /api/expenses/parse 200 in 1462ms (next.js: 160ms, application-code: 1303ms)
+[ELIFECYCLE] Command failed with exit code 4294967295.

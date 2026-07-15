@@ -1,4 +1,5 @@
 export type OrderStatus = "new" | "approved" | "ready" | "served" | "paid" | "completed" | "cancelled";
+export type OrderType = "primary" | "additional";
 export type PaymentType = "cash" | "card" | "mixed";
 export type ExpensePaymentType = "cash" | "card" | "transfer" | "other";
 export type ItemFlag = "ikram" | "iptal" | "zayi";
@@ -106,6 +107,10 @@ export interface Payment {
 export interface Order {
   id: string;
   table_no: string;
+  order_type: OrderType;
+  parent_order_id?: string | null;
+  has_new_additional?: boolean;
+  additional_order_ids?: string[];
   items: OrderItem[];
   pending_additional_items: OrderItem[] | null;
   pending_previous_status?: OrderStatus | null;
@@ -166,6 +171,12 @@ export interface Expense {
   updated_at: string;
 }
 
+export interface ExpenseCategory {
+  id: string;
+  name: string;
+  created_at: string;
+}
+
 export interface TableGroup {
   id: string;
   master_table_no: string;
@@ -186,11 +197,19 @@ export interface ProductAvailability {
 export interface StockItem {
   id: string;
   name: string;
+  category: string;
   unit: string;
   quantity: number;
+  order_quantity: number;
   minimum_quantity: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface StockCategory {
+  id: string;
+  name: string;
+  created_at: string;
 }
 
 export interface PushSubscriptionRecord {
@@ -210,9 +229,11 @@ export interface DatabaseShape {
   day_closures: DayClosure[];
   daily_sessions: DailySession[];
   expenses: Expense[];
+  expense_categories: ExpenseCategory[];
   products: Product[];
   table_groups: TableGroup[];
   product_availability: ProductAvailability[];
   stock_items: StockItem[];
+  stock_categories: StockCategory[];
   push_subscriptions: PushSubscriptionRecord[];
 }

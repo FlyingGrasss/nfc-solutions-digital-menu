@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   
   const restaurantSlug = searchParams.get("restaurant");
   if (table_no) {
-    const session = await getServerSession();
+    const session = await getServerSession(request);
     const config = await getRestaurantConfig(restaurantSlug);
     if (!session && config.restaurant.secureOrdering) {
       const token = request.cookies.get(tableCookieName)?.value;

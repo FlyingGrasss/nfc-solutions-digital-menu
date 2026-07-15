@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { mutateOrderItem } from "@/lib/store";
 import type { ItemFlag } from "@/lib/types";
 
@@ -25,10 +25,13 @@ export async function PATCH(
   }
 
   try {
-    const session = await getServerSession();
-    const order = await mutateOrderItem(id, body.itemId, body.action, body.flag, session?.name);
+    const access = await authorizeRestaurantSession(undefined, request);
+    if (!access.ok) return restaurantAuthResponse(access);
+    const order = await mutateOrderItem(id, body.itemId, body.action, body.flag, access.session.name, access.session.restaurantSlug);
     return NextResponse.json({ order });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "İşlem başarısız." }, { status: 404 });
+    const message = error instanceof Error ? error.message : "İşlem başarısız.";
+    const status = /bulunamadı|bulunamadi/i.test(message) ? 404 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

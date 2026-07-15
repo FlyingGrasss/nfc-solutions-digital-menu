@@ -1,8 +1,11 @@
 packages:
   - .
+  - apps/*
 
 allowBuilds:
-  sharp: set this to true or false
+  '@google/genai': false
+  protobufjs: false
+  sharp: true
 
 onlyBuiltDependencies:
   - "@prisma/client"

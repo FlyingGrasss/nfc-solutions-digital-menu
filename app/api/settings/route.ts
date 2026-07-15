@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { getSettings, updateSettings } from "@/lib/store";
 
 export async function GET(request: NextRequest) {
@@ -9,10 +10,12 @@ export async function GET(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   const body = (await request.json()) as { total_tables?: number; restaurantSlug?: string | null };
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  if (!access.ok) return restaurantAuthResponse(access);
   const total = Number(body.total_tables);
   if (!Number.isInteger(total) || total < 1 || total > 200) {
     return NextResponse.json({ error: "Masa sayısı 1-200 arasında olmalı." }, { status: 400 });
   }
-  const settings = await updateSettings(total, body.restaurantSlug);
+  const settings = await updateSettings(total, access.session.restaurantSlug);
   return NextResponse.json({ settings });
 }

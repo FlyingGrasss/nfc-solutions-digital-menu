@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { addOrderItemsForTable, getDayClosure } from "@/lib/store";
 import type { OrderItem } from "@/lib/types";
 import { todayRangeIstanbul } from "@/lib/utils";
@@ -11,15 +11,16 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    if (await getDayClosure(todayRangeIstanbul().date, body.restaurantSlug)) {
+    const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+    if (!access.ok) return restaurantAuthResponse(access);
+    if (await getDayClosure(todayRangeIstanbul().date, access.session.restaurantSlug)) {
       return NextResponse.json({ error: "Kasa kapalı. Yeni gün açılana kadar sipariş alınamaz." }, { status: 409 });
     }
-    const session = await getServerSession();
     const order = await addOrderItemsForTable({
       table_no: String(body.table_no),
       items: body.items,
-      restaurantSlug: body.restaurantSlug,
-      staffName: session?.name
+      restaurantSlug: access.session.restaurantSlug,
+      staffName: access.session.name
     });
     return NextResponse.json({ order }, { status: 201 });
   } catch (error) {

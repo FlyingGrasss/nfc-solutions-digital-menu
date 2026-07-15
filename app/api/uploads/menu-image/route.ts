@@ -1,10 +1,13 @@
 import { put } from "@vercel/blob";
 import { NextRequest, NextResponse } from "next/server";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 
 export async function POST(request: NextRequest) {
   const form = await request.formData();
+  const access = await authorizeRestaurantSession(String(form.get("restaurantSlug") ?? ""), request);
+  if (!access.ok) return restaurantAuthResponse(access);
   const file = form.get("file");
   if (!(file instanceof File)) {
     return NextResponse.json({ error: "Görsel dosyası gerekli." }, { status: 400 });

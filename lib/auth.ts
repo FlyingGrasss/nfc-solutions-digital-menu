@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
 import type { StaffRole } from "./types";
 
 export const sessionCookieName = "nfc_session";
@@ -54,9 +55,33 @@ export function verifySessionToken(token?: string | null): AuthSession | null {
   }
 }
 
-export async function getServerSession() {
+export async function getServerSession(request?: Request) {
   const jar = await cookies();
-  return verifySessionToken(jar.get(sessionCookieName)?.value);
+  const authorization = request?.headers.get("authorization");
+  const bearer = authorization?.match(/^Bearer\s+(.+)$/i)?.[1];
+  return verifySessionToken(bearer ?? jar.get(sessionCookieName)?.value);
+}
+
+export type RestaurantAuthResult =
+  | { ok: true; session: AuthSession }
+  | { ok: false; status: 401 | 403; error: string };
+
+export async function authorizeRestaurantSession(requestedSlug?: string | null, request?: Request): Promise<RestaurantAuthResult> {
+  const session = await getServerSession(request);
+  if (!session) {
+    return { ok: false, status: 401, error: "Giriş gerekli." };
+  }
+
+  const normalizedSlug = requestedSlug?.trim().toLocaleLowerCase("tr-TR");
+  if (normalizedSlug && normalizedSlug !== session.restaurantSlug) {
+    return { ok: false, status: 403, error: "Bu restoranı düzenlemek için kendi yönetim adresinden giriş yapın." };
+  }
+
+  return { ok: true, session };
+}
+
+export function restaurantAuthResponse(result: Extract<RestaurantAuthResult, { ok: false }>) {
+  return NextResponse.json({ error: result.error }, { status: result.status });
 }
 
 export function passwordsMatch(left: string, right: string) {

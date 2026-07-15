@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { cancelPendingOrderChanges, recordPayment, reverseLastPayment, updateOrderNote, updateOrderStatus } from "@/lib/store";
 import type { OrderStatus, PaymentType } from "@/lib/types";
 
@@ -19,15 +19,17 @@ export async function PATCH(
   };
 
   try {
-    const session = await getServerSession();
+    const access = await authorizeRestaurantSession(undefined, request);
+    if (!access.ok) return restaurantAuthResponse(access);
+    const session = access.session;
 
     if (body.undoPayment) {
-      const order = await reverseLastPayment(id, session?.name);
+      const order = await reverseLastPayment(id, session.name, session.restaurantSlug);
       return NextResponse.json({ order });
     }
 
     if (body.cancelPending) {
-      const order = await cancelPendingOrderChanges(id, session?.name);
+      const order = await cancelPendingOrderChanges(id, session.name, session.restaurantSlug);
       return NextResponse.json({ order });
     }
 
@@ -40,21 +42,23 @@ export async function PATCH(
       if (!Number.isFinite(amount) || amount <= 0) {
         return NextResponse.json({ error: "Geçerli ödeme tutarı gerekli." }, { status: 400 });
       }
-      const order = await recordPayment(id, type, amount, session?.name);
+      const order = await recordPayment(id, type, amount, session.name, session.restaurantSlug);
       return NextResponse.json({ order });
     }
 
     if (body.note !== undefined) {
-      const order = await updateOrderNote(id, body.note, session?.name);
+      const order = await updateOrderNote(id, body.note, session.name, session.restaurantSlug);
       return NextResponse.json({ order });
     }
 
     if (!body.status || !statuses.includes(body.status)) {
       return NextResponse.json({ error: "Geçerli durum gerekli." }, { status: 400 });
     }
-    const order = await updateOrderStatus(id, body.status, session?.name);
+    const order = await updateOrderStatus(id, body.status, session.name, session.restaurantSlug);
     return NextResponse.json({ order });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "İşlem başarısız." }, { status: 404 });
+    const message = error instanceof Error ? error.message : "İşlem başarısız.";
+    const status = /bulunamadı|bulunamadi/i.test(message) ? 404 : 500;
+    return NextResponse.json({ error: message }, { status });
   }
 }

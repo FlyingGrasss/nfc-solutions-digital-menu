@@ -14,6 +14,7 @@ import type {
   AvailabilityMode,
   DayClosure,
   Expense,
+  ExpenseCategory,
   ExpensePaymentType,
   HeroButton,
   ItemFlag,
@@ -21,6 +22,7 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
+  OrderType,
   Payment,
   PaymentType,
   Product,
@@ -32,6 +34,7 @@ import type {
   StaffMember,
   StaffRole,
   StockItem,
+  StockCategory,
   StockState,
   TableGroup
 } from "./types";
@@ -49,6 +52,7 @@ declare global {
   var __nfcTurkeyEmitter: EventEmitter | undefined;
   var __nfcTurkeyPrisma: PrismaClient | undefined;
   var __nfcTurkeyPool: Pool | undefined;
+  var __nfcTurkeyDefaultSeedPromise: Promise<void> | undefined;
 }
 
 const emitter = globalThis.__nfcTurkeyEmitter ?? new EventEmitter();
@@ -63,7 +67,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 // its own process and a session connection would exhaust the project pool.
 const pool = globalThis.__nfcTurkeyPool ?? new Pool({
   connectionString: process.env.DATABASE_URL ?? process.env.DIRECT_URL,
-  max: 1,
+  max: 3,
   idleTimeoutMillis: 10000,
   connectionTimeoutMillis: 10000
 });
@@ -72,6 +76,12 @@ const adapter = new PrismaPg(pool);
 
 export const prisma = globalThis.__nfcTurkeyPrisma ?? new PrismaClient({ adapter });
 globalThis.__nfcTurkeyPrisma = prisma;
+
+const interactiveTransactionOptions = { maxWait: 10000, timeout: 15000 };
+
+function withTransaction<T>(callback: (tx: Prisma.TransactionClient) => Promise<T>) {
+  return prisma.$transaction(callback, interactiveTransactionOptions);
+}
 
 function dateOnly(value: Date) {
   return value.toISOString().split("T")[0];
@@ -246,7 +256,10 @@ export async function ensureDefaultRestaurant() {
   if (!restaurant) {
     restaurant = await prisma.restaurant.create({ data: defaultRestaurantCreateData() });
   }
-  await seedRestaurantDefaults(restaurant.id);
+  if (!globalThis.__nfcTurkeyDefaultSeedPromise) {
+    globalThis.__nfcTurkeyDefaultSeedPromise = seedRestaurantDefaults(restaurant.id);
+  }
+  await globalThis.__nfcTurkeyDefaultSeedPromise;
   return restaurant;
 }
 
@@ -435,6 +448,8 @@ function mapOrder(row: any): Order {
   return {
     id: row.id,
     table_no: row.table_no,
+    order_type: (row.order_type ?? "primary") as OrderType,
+    parent_order_id: row.parent_order_id ?? null,
     items: mergeOrderItems([], ((row.items as unknown) as OrderItem[]) ?? []),
     pending_additional_items: row.pending_additional_items
       ? mergeOrderItems([], (row.pending_additional_items as unknown) as OrderItem[])
@@ -488,7 +503,7 @@ export async function createOrder(payload: { table_no: string; items: OrderItem[
   const scope = await getRestaurantScope(payload.restaurantSlug);
   const items = payload.items.map(item => ({ ...item, id: item.id || id() }));
 
-  return await prisma.$transaction(async (tx) => {
+  return await withTransaction(async (tx) => {
     const existing = await tx.order.findFirst({
       where: { ...legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy), table_no: payload.table_no, status: { in: ["new", ...confirmedOrderStatuses] } },
       orderBy: { created_at: "desc" }
@@ -520,13 +535,17 @@ export async function createOrder(payload: { table_no: string; items: OrderItem[
       });
       action_type = "Siparişe Ek";
     } else {
-      const pending = mergePendingOrderItems((existing.pending_additional_items as unknown as OrderItem[]) ?? [], items);
-      order = await tx.order.update({
-        where: { id: existing.id },
+      order = await tx.order.create({
         data: {
-          pending_additional_items: (pending as unknown) as Prisma.InputJsonValue,
-          ...(existing.status === "ready" || existing.status === "served" ? { status: "approved", pending_previous_status: existing.status } : {}),
-          ...(payload.note !== undefined ? { note: payload.note || null } : {})
+          id: id(),
+          restaurant_id: scope.restaurantId,
+          table_no: payload.table_no,
+          order_type: "additional",
+          parent_order_id: existing.id,
+          items: (items as unknown) as Prisma.InputJsonValue,
+          total: orderTotal(items),
+          note: payload.note,
+          status: "new"
         }
       });
       action_type = "Ek Sipariş Bekliyor";
@@ -550,7 +569,7 @@ export async function createOrder(payload: { table_no: string; items: OrderItem[
 
 export async function addOrderItemsForTable(payload: { table_no: string; items: OrderItem[]; restaurantSlug?: string | null; staffName?: string | null }): Promise<Order> {
   const scope = await getRestaurantScope(payload.restaurantSlug);
-  return await prisma.$transaction(async (tx) => {
+  return await withTransaction(async (tx) => {
     const existing = await tx.order.findFirst({
       where: { ...legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy), table_no: payload.table_no, status: { in: ["new", "approved", "ready", "served"] } },
       orderBy: { created_at: 'desc' }
@@ -589,18 +608,25 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
     const items = (existing.items as unknown as OrderItem[]) || [];
     const newItems = payload.items.map((item) => ({ ...item, id: item.id || id() }));
     const isConfirmed = confirmedOrderStatuses.includes(existing.status as OrderStatus);
-    const pending = mergePendingOrderItems((existing.pending_additional_items as unknown as OrderItem[]) ?? [], newItems);
     const combined = mergeOrderItems(items, newItems);
 
-    const updated = await tx.order.update({
-      where: { id: existing.id },
-      data: isConfirmed
-        ? {
-          pending_additional_items: (pending as unknown) as Prisma.InputJsonValue,
-          ...(existing.status === "ready" || existing.status === "served" ? { status: "approved", pending_previous_status: existing.status } : {})
+    const updated = isConfirmed
+      ? await tx.order.create({
+        data: {
+          id: id(),
+          restaurant_id: scope.restaurantId,
+          table_no: payload.table_no,
+          order_type: "additional",
+          parent_order_id: existing.id,
+          items: (newItems as unknown) as Prisma.InputJsonValue,
+          total: orderTotal(newItems),
+          status: "new"
         }
-        : { items: (combined as unknown) as Prisma.InputJsonValue, total: orderTotal(combined) }
-    });
+      })
+      : await tx.order.update({
+        where: { id: existing.id },
+        data: { items: (combined as unknown) as Prisma.InputJsonValue, total: orderTotal(combined) }
+      });
 
     await tx.operationLog.create({
       data: {
@@ -620,13 +646,14 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
   });
 }
 
-export async function updateOrderStatus(orderId: string, status: OrderStatus, staffName?: string | null): Promise<Order> {
-  return await prisma.$transaction(async (tx) => {
-    const existing = await tx.order.findUnique({ where: { id: orderId } });
+export async function updateOrderStatus(orderId: string, status: OrderStatus, staffName?: string | null, restaurantSlug?: string | null): Promise<Order> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  const mapped = await withTransaction(async (tx) => {
+    const existing = await tx.order.findFirst({ where: { id: orderId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
     if (!existing) throw new Error("Sipariş bulunamadı");
 
     let data: Prisma.OrderUpdateInput = { status };
-    let action_type = "Sipariş Onaylandı";
+    let action_type = existing.order_type === "additional" ? "Ek Sipariş Onaylandı" : "Sipariş Onaylandı";
 
     if (status === "approved" && existing.pending_additional_items) {
       const items = (existing.items as unknown as OrderItem[]);
@@ -663,16 +690,17 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus, st
       }
     });
 
-    publish({ type: "logs" });
-    const mapped = mapOrder(updated);
-    publish({ type: "orders", order: mapped });
-    return mapped;
+    return mapOrder(updated);
   });
+  publish({ type: "logs" });
+  publish({ type: "orders", order: mapped });
+  return mapped;
 }
 
-export async function recordPayment(orderId: string, type: PaymentType, amount: number, staffName?: string | null): Promise<Order> {
-  return await prisma.$transaction(async (tx) => {
-    const existing = await tx.order.findUnique({ where: { id: orderId } });
+export async function recordPayment(orderId: string, type: PaymentType, amount: number, staffName?: string | null, restaurantSlug?: string | null): Promise<Order> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  return await withTransaction(async (tx) => {
+    const existing = await tx.order.findFirst({ where: { id: orderId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
     if (!existing) throw new Error("Sipariş bulunamadı");
 
     const newPayment: Payment = { type, amount, at: new Date().toISOString(), staff_name: staffName ?? null };
@@ -710,9 +738,10 @@ export async function recordPayment(orderId: string, type: PaymentType, amount: 
   });
 }
 
-export async function reverseLastPayment(orderId: string, staffName?: string | null): Promise<Order> {
-  return await prisma.$transaction(async (tx) => {
-    const existing = await tx.order.findUnique({ where: { id: orderId } });
+export async function reverseLastPayment(orderId: string, staffName?: string | null, restaurantSlug?: string | null): Promise<Order> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  return await withTransaction(async (tx) => {
+    const existing = await tx.order.findFirst({ where: { id: orderId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
     if (!existing) throw new Error("Sipariş bulunamadı");
 
     const payments = (existing.payments as unknown as Payment[]) || [];
@@ -748,9 +777,10 @@ export async function reverseLastPayment(orderId: string, staffName?: string | n
   });
 }
 
-export async function mutateOrderItem(orderId: string, itemId: string, action: "inc" | "dec" | "delete" | "flag", flag?: ItemFlag | null, staffName?: string | null): Promise<Order> {
-  return await prisma.$transaction(async (tx) => {
-    const existing = await tx.order.findUnique({ where: { id: orderId } });
+export async function mutateOrderItem(orderId: string, itemId: string, action: "inc" | "dec" | "delete" | "flag", flag?: ItemFlag | null, staffName?: string | null, restaurantSlug?: string | null): Promise<Order> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  return await withTransaction(async (tx) => {
+    const existing = await tx.order.findFirst({ where: { id: orderId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
     if (!existing) throw new Error("Sipariş bulunamadı");
 
     let items = (existing.items as unknown as OrderItem[]);
@@ -762,14 +792,28 @@ export async function mutateOrderItem(orderId: string, itemId: string, action: "
 
     if (confirmedOrderStatuses.includes(existing.status as OrderStatus) && action !== "flag") {
       const delta = action === "inc" ? 1 : action === "dec" ? -1 : -item.qty;
-      const pending = mergePendingOrderItems((existing.pending_additional_items as unknown as OrderItem[]) ?? [], [{ ...item, id: id(), qty: delta }]);
-      const updated = await tx.order.update({
-        where: { id: orderId },
-        data: {
-          pending_additional_items: pending.length ? (pending as unknown) as Prisma.InputJsonValue : Prisma.DbNull,
-          ...(delta > 0 && (existing.status === "ready" || existing.status === "served") ? { status: "approved", pending_previous_status: existing.status } : {})
-        }
+      const additional = await tx.order.findFirst({
+        where: { parent_order_id: existing.id, order_type: "additional", status: "new" },
+        orderBy: { created_at: "desc" }
       });
+      const changes = mergePendingOrderItems((additional?.items as unknown as OrderItem[]) ?? [], [{ ...item, id: id(), qty: delta }]);
+      const updated = additional
+        ? await tx.order.update({
+          where: { id: additional.id },
+          data: { items: (changes as unknown) as Prisma.InputJsonValue, total: orderTotal(changes), status: changes.length ? "new" : "cancelled" }
+        })
+        : await tx.order.create({
+          data: {
+            id: id(),
+            restaurant_id: existing.restaurant_id,
+            table_no: existing.table_no,
+            order_type: "additional",
+            parent_order_id: existing.id,
+            items: (changes as unknown) as Prisma.InputJsonValue,
+            total: orderTotal(changes),
+            status: "new"
+          }
+        });
       await tx.operationLog.create({
         data: {
           id: id(),
@@ -835,9 +879,10 @@ export async function mutateOrderItem(orderId: string, itemId: string, action: "
   });
 }
 
-export async function cancelPendingOrderChanges(orderId: string, staffName?: string | null): Promise<Order> {
-  return await prisma.$transaction(async (tx) => {
-    const existing = await tx.order.findUnique({ where: { id: orderId } });
+export async function cancelPendingOrderChanges(orderId: string, staffName?: string | null, restaurantSlug?: string | null): Promise<Order> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  return await withTransaction(async (tx) => {
+    const existing = await tx.order.findFirst({ where: { id: orderId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
     if (!existing) throw new Error("Sipariş bulunamadı");
     const updated = await tx.order.update({
       where: { id: orderId },
@@ -1062,12 +1107,37 @@ function mapStockItem(row: any): StockItem {
   return {
     id: row.id,
     name: row.name,
+    category: row.category ?? "Genel",
     unit: row.unit,
     quantity: Number(row.quantity),
+    order_quantity: Number(row.order_quantity ?? 0),
     minimum_quantity: Number(row.minimum_quantity),
     created_at: row.created_at.toISOString(),
     updated_at: row.updated_at.toISOString()
   };
+}
+
+function mapStockCategory(row: any): StockCategory {
+  return { id: row.id, name: row.name, created_at: row.created_at.toISOString() };
+}
+
+export async function listStockCategories(restaurantSlug?: string | null): Promise<StockCategory[]> {
+  const scope = await getRestaurantScope(restaurantSlug);
+  const rows = await prisma.stockCategory.findMany({ where: { restaurant_id: scope.restaurantId }, orderBy: { name: "asc" } });
+  return rows.map(mapStockCategory);
+}
+
+export async function createStockCategory(name: string, restaurantSlug?: string | null): Promise<StockCategory> {
+  const scope = await getRestaurantScope(restaurantSlug);
+  const normalized = name.trim();
+  if (!normalized) throw new Error("Stok kategori adı gerekli.");
+  const row = await prisma.stockCategory.upsert({
+    where: { restaurant_id_name: { restaurant_id: scope.restaurantId, name: normalized } },
+    create: { id: id(), restaurant_id: scope.restaurantId, name: normalized },
+    update: {}
+  });
+  publish({ type: "stock" });
+  return mapStockCategory(row);
 }
 
 export async function listStockItems(restaurantSlug?: string | null): Promise<StockItem[]> {
@@ -1079,20 +1149,26 @@ export async function listStockItems(restaurantSlug?: string | null): Promise<St
   return rows.map(mapStockItem);
 }
 
-export async function upsertStockItem(data: { id?: string; name: string; unit: string; quantity: number; minimum_quantity: number; restaurantSlug?: string | null }, staffName?: string | null): Promise<StockItem> {
+export async function upsertStockItem(data: { id?: string; name: string; category?: string; unit: string; quantity: number; order_quantity: number; minimum_quantity: number; restaurantSlug?: string | null }, staffName?: string | null): Promise<StockItem> {
   const scope = await getRestaurantScope(data.restaurantSlug);
   const name = data.name.trim();
+  const category = data.category?.trim() || "Genel";
   const unit = data.unit.trim() || "adet";
   if (!name) throw new Error("Malzeme adı gerekli.");
+  await prisma.stockCategory.upsert({
+    where: { restaurant_id_name: { restaurant_id: scope.restaurantId, name: category } },
+    create: { id: id(), restaurant_id: scope.restaurantId, name: category },
+    update: {}
+  });
   const item = data.id
     ? await prisma.stockItem.update({
       where: { id: data.id },
-      data: { name, unit, quantity: data.quantity, minimum_quantity: data.minimum_quantity, restaurant_id: scope.restaurantId }
+      data: { name, category, unit, quantity: data.quantity, order_quantity: data.order_quantity, minimum_quantity: data.minimum_quantity, restaurant_id: scope.restaurantId }
     })
     : await prisma.stockItem.upsert({
       where: { restaurant_id_name: { restaurant_id: scope.restaurantId, name } },
-      create: { id: id(), restaurant_id: scope.restaurantId, name, unit, quantity: data.quantity, minimum_quantity: data.minimum_quantity },
-      update: { unit, quantity: data.quantity, minimum_quantity: data.minimum_quantity }
+      create: { id: id(), restaurant_id: scope.restaurantId, name, category, unit, quantity: data.quantity, order_quantity: data.order_quantity, minimum_quantity: data.minimum_quantity },
+      update: { category, unit, quantity: data.quantity, order_quantity: data.order_quantity, minimum_quantity: data.minimum_quantity }
     });
   await prisma.operationLog.create({
     data: {
@@ -1100,7 +1176,7 @@ export async function upsertStockItem(data: { id?: string; name: string; unit: s
       restaurant_id: scope.restaurantId,
       action_type: "Stok malzemesi güncellendi",
       staff_name: staffName ?? null,
-      meta: { stock_item_id: item.id, name, unit, quantity: data.quantity, minimum_quantity: data.minimum_quantity }
+      meta: { stock_item_id: item.id, name, unit, quantity: data.quantity, order_quantity: data.order_quantity, minimum_quantity: data.minimum_quantity }
     }
   });
   publish({ type: "logs" });
@@ -1400,6 +1476,29 @@ function mapExpense(row: any): Expense {
   };
 }
 
+function mapExpenseCategory(row: any): ExpenseCategory {
+  return { id: row.id, name: row.name, created_at: row.created_at.toISOString() };
+}
+
+export async function listExpenseCategories(restaurantSlug?: string | null): Promise<ExpenseCategory[]> {
+  const scope = await getRestaurantScope(restaurantSlug);
+  const rows = await prisma.expenseCategory.findMany({ where: { restaurant_id: scope.restaurantId }, orderBy: { name: "asc" } });
+  return rows.map(mapExpenseCategory);
+}
+
+export async function createExpenseCategory(name: string, restaurantSlug?: string | null): Promise<ExpenseCategory> {
+  const scope = await getRestaurantScope(restaurantSlug);
+  const normalized = name.trim();
+  if (!normalized) throw new Error("Harcama kategori adı gerekli.");
+  const row = await prisma.expenseCategory.upsert({
+    where: { restaurant_id_name: { restaurant_id: scope.restaurantId, name: normalized } },
+    create: { id: id(), restaurant_id: scope.restaurantId, name: normalized },
+    update: {}
+  });
+  publish({ type: "expenses" });
+  return mapExpenseCategory(row);
+}
+
 export async function listExpenses(options: { day_date?: string; startIso?: string; endIso?: string; restaurantSlug?: string | null } = {}): Promise<Expense[]> {
   const scope = await getRestaurantScope(options.restaurantSlug);
   const where: Prisma.ExpenseWhereInput = legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy);
@@ -1416,6 +1515,11 @@ export async function listExpenses(options: { day_date?: string; startIso?: stri
 
 export async function createExpense(data: { day_date: string; category: string; description?: string; amount: number; payment_type: ExpensePaymentType; staff_name?: string | null; restaurantSlug?: string | null }): Promise<Expense> {
   const scope = await getRestaurantScope(data.restaurantSlug);
+  await prisma.expenseCategory.upsert({
+    where: { restaurant_id_name: { restaurant_id: scope.restaurantId, name: data.category } },
+    create: { id: id(), restaurant_id: scope.restaurantId, name: data.category },
+    update: {}
+  });
   const expense = await prisma.expense.create({
     data: {
       id: id(),
@@ -1443,8 +1547,9 @@ export async function createExpense(data: { day_date: string; category: string; 
   return mapExpense(expense);
 }
 
-export async function updateOrderNote(orderId: string, note: string | null, staffName?: string | null): Promise<Order> {
-  const existing = await prisma.order.findUnique({ where: { id: orderId } });
+export async function updateOrderNote(orderId: string, note: string | null, staffName?: string | null, restaurantSlug?: string | null): Promise<Order> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  const existing = await prisma.order.findFirst({ where: { id: orderId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
   if (!existing) throw new Error("Sipariş bulunamadı");
   const normalizedNote = note?.trim() || null;
   const updated = await prisma.order.update({
@@ -1467,9 +1572,12 @@ export async function updateOrderNote(orderId: string, note: string | null, staf
   return mapped;
 }
 
-export async function updateExpense(expenseId: string, data: { category: string; description?: string; amount: number; payment_type: ExpensePaymentType; staff_name?: string | null }): Promise<Expense> {
+export async function updateExpense(expenseId: string, data: { category: string; description?: string; amount: number; payment_type: ExpensePaymentType; staff_name?: string | null }, restaurantSlug?: string | null): Promise<Expense> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  const existing = await prisma.expense.findFirst({ where: { id: expenseId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
+  if (!existing) throw new Error("Harcama bulunamadı");
   const expense = await prisma.expense.update({
-    where: { id: expenseId },
+    where: { id: existing.id },
     data: {
       category: data.category,
       description: data.description?.trim() ?? "",
@@ -1493,8 +1601,11 @@ export async function updateExpense(expenseId: string, data: { category: string;
   return mapExpense(expense);
 }
 
-export async function deleteExpense(expenseId: string, staffName?: string | null): Promise<void> {
-  const expense = await prisma.expense.delete({ where: { id: expenseId } });
+export async function deleteExpense(expenseId: string, staffName?: string | null, restaurantSlug?: string | null): Promise<void> {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  const existing = await prisma.expense.findFirst({ where: { id: expenseId, ...(scope ? { restaurant_id: scope.restaurantId } : {}) } });
+  if (!existing) return;
+  const expense = await prisma.expense.delete({ where: { id: existing.id } });
   await prisma.operationLog.create({
     data: {
       id: id(),

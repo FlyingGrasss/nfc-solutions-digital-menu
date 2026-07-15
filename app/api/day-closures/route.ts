@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getServerSession } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
 import { closeDay, getDayClosure, reopenDay } from "@/lib/store";
 
 export async function GET(request: NextRequest) {
@@ -17,8 +17,9 @@ export async function POST(request: NextRequest) {
   if (!body.date) {
     return NextResponse.json({ error: "Tarih gerekli." }, { status: 400 });
   }
-  const session = await getServerSession();
-  const closure = await closeDay(body.date, body.restaurantSlug, session?.name);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  if (!access.ok) return restaurantAuthResponse(access);
+  const closure = await closeDay(body.date, access.session.restaurantSlug, access.session.name);
   return NextResponse.json({ closure }, { status: 201 });
 }
 
@@ -28,7 +29,8 @@ export async function DELETE(request: NextRequest) {
   if (!date) {
     return NextResponse.json({ error: "Tarih gerekli." }, { status: 400 });
   }
-  const session = await getServerSession();
-  await reopenDay(date, restaurant, session?.name);
+  const access = await authorizeRestaurantSession(restaurant, request);
+  if (!access.ok) return restaurantAuthResponse(access);
+  await reopenDay(date, access.session.restaurantSlug, access.session.name);
   return NextResponse.json({ ok: true });
 }
