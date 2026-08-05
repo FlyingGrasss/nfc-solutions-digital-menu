@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { addStaff, deleteStaff, listStaff } from "@/lib/store";
 import type { StaffRole } from "@/lib/types";
 
@@ -10,19 +10,22 @@ export async function GET(request: NextRequest) {
   const roleParam = searchParams.get("role");
   const restaurant = searchParams.get("restaurant");
   const role = roles.includes(roleParam as StaffRole) ? (roleParam as StaffRole) : undefined;
-  const staff = await listStaff(role, restaurant);
-  return NextResponse.json({ staff });
+  const access = await authorizeRestaurantSession(restaurant, request, roleSets.admin);
+  if (!access.ok) return restaurantAuthResponse(access);
+  const staff = await listStaff(role, access.session.restaurantSlug);
+  return NextResponse.json({ staff: staff.map(({ password: _password, ...member }) => member) });
 }
 
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as { name?: string; password?: string; role?: StaffRole; restaurantSlug?: string | null };
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.admin);
   if (!access.ok) return restaurantAuthResponse(access);
   if (!body.name?.trim() || !body.password || !body.role || !roles.includes(body.role)) {
     return NextResponse.json({ error: "Ad, şifre ve rol gerekli." }, { status: 400 });
   }
   const member = await addStaff({ name: body.name.trim(), password: body.password, role: body.role, restaurantSlug: access.session.restaurantSlug });
-  return NextResponse.json({ member }, { status: 201 });
+  const { password: _password, ...safeMember } = member;
+  return NextResponse.json({ member: safeMember }, { status: 201 });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -31,7 +34,7 @@ export async function DELETE(request: NextRequest) {
   if (!id) {
     return NextResponse.json({ error: "Personel id gerekli." }, { status: 400 });
   }
-  const access = await authorizeRestaurantSession(restaurant, request);
+  const access = await authorizeRestaurantSession(restaurant, request, roleSets.admin);
   if (!access.ok) return restaurantAuthResponse(access);
   await deleteStaff(id, access.session.restaurantSlug);
   return NextResponse.json({ ok: true });

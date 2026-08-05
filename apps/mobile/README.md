@@ -21,6 +21,8 @@ pnpm install
 pnpm --filter nfcturkey-admin start
 ```
 
+`start` explicitly targets Expo Go. Open Expo Go on the phone and scan the QR code from there; scanning the QR with the regular camera can open the development URL in a browser instead. Use `pnpm --filter nfcturkey-admin web` for the browser build, or `pnpm --filter nfcturkey-admin dev-client` only after installing a custom development build.
+
 The app uses the mobile-only `/api/auth/mobile` endpoint. It stores the signed session token in Expo SecureStore and sends it as a bearer token to the existing admin APIs.
 
 ## iPhone development build

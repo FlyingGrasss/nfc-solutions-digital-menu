@@ -1,6 +1,6 @@
 import { GoogleGenAI, type Interactions } from "@google/genai";
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -124,7 +124,7 @@ function isModelUnavailable(error: unknown) {
 export async function POST(request: NextRequest) {
   const form = await request.formData();
   const requestedSlug = typeof form.get("restaurantSlug") === "string" ? String(form.get("restaurantSlug")) : null;
-  const access = await authorizeRestaurantSession(requestedSlug, request);
+  const access = await authorizeRestaurantSession(requestedSlug, request, roleSets.expenseWrite);
   if (!access.ok) return restaurantAuthResponse(access);
 
   const apiKey = process.env.GEMINI_API_KEY;

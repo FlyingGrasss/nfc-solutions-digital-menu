@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { createExpense, deleteExpense, listExpenses, updateExpense } from "@/lib/store";
 import type { ExpensePaymentType } from "@/lib/types";
 
@@ -7,11 +7,13 @@ const paymentTypes: ExpensePaymentType[] = ["cash", "card", "transfer", "other"]
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+  const access = await authorizeRestaurantSession(searchParams.get("restaurant"), request, roleSets.reports);
+  if (!access.ok) return restaurantAuthResponse(access);
   const expenses = await listExpenses({
     day_date: searchParams.get("date") ?? undefined,
     startIso: searchParams.get("startIso") ?? undefined,
     endIso: searchParams.get("endIso") ?? undefined,
-    restaurantSlug: searchParams.get("restaurant")
+    restaurantSlug: access.session.restaurantSlug
   });
   return NextResponse.json({ expenses });
 }
@@ -31,7 +33,7 @@ export async function POST(request: NextRequest) {
   if (!body.date || !body.category?.trim() || !Number.isFinite(amount) || amount <= 0 || !paymentTypes.includes(paymentType)) {
     return NextResponse.json({ error: "Tarih, kategori, ödeme türü ve geçerli tutar gerekli." }, { status: 400 });
   }
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.expenseWrite);
   if (!access.ok) return restaurantAuthResponse(access);
   const expense = await createExpense({
     day_date: body.date,
@@ -59,7 +61,7 @@ export async function PATCH(request: NextRequest) {
   if (!body.id || !body.category?.trim() || !Number.isFinite(amount) || amount <= 0 || !paymentTypes.includes(paymentType)) {
     return NextResponse.json({ error: "Harcama id, kategori, ödeme türü ve geçerli tutar gerekli." }, { status: 400 });
   }
-  const access = await authorizeRestaurantSession(undefined, request);
+  const access = await authorizeRestaurantSession(undefined, request, roleSets.expenseWrite);
   if (!access.ok) return restaurantAuthResponse(access);
   const expense = await updateExpense(body.id, {
     category: body.category.trim(),
@@ -74,7 +76,7 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Harcama id gerekli." }, { status: 400 });
-  const access = await authorizeRestaurantSession(undefined, request);
+  const access = await authorizeRestaurantSession(undefined, request, roleSets.expenseWrite);
   if (!access.ok) return restaurantAuthResponse(access);
   await deleteExpense(id, access.session.name, access.session.restaurantSlug);
   return NextResponse.json({ ok: true });

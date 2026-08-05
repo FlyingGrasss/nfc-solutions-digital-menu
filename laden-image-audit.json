@@ -1,0 +1,759 @@
+[
+  {
+    "kind": "category",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "gozleme",
+    "name": "Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/categories-v6/gozleme.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "category",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "icecekler",
+    "name": "İçecekler",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/categories-v6/icecekler.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "category",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "izgara-et-cesitleri",
+    "name": "Izgara Et Çeşitleri",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/categories-v6/izgara-et-cesitleri.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "category",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "kahvalti",
+    "name": "Kahvaltı",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/categories-v6/kahvalti.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "category",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "meze-cesitleri",
+    "name": "Meze Çeşitleri",
+    "category": "meze-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/categories-v6/meze-cesitleri.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-beylerbeyi-100cl",
+    "name": "Beylerbeyi 100cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-beylerbeyi-100cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0.0077,
+    "detections": [
+      {
+        "text": "GOBEK",
+        "confidence": 0.804,
+        "areaRatio": 0.0016
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.823,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.732,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.812,
+        "areaRatio": 0.0012
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.768,
+        "areaRatio": 0.0009
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.798,
+        "areaRatio": 0.0008
+      },
+      {
+        "text": "%45alk",
+        "confidence": 0.717,
+        "areaRatio": 0.0004
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-beylerbeyi-35cl",
+    "name": "Beylerbeyi 35cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-beylerbeyi-35cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0.0077,
+    "detections": [
+      {
+        "text": "GOBEK",
+        "confidence": 0.804,
+        "areaRatio": 0.0016
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.823,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.732,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.812,
+        "areaRatio": 0.0012
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.768,
+        "areaRatio": 0.0009
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.798,
+        "areaRatio": 0.0008
+      },
+      {
+        "text": "%45alk",
+        "confidence": 0.717,
+        "areaRatio": 0.0004
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-beylerbeyi-50cl",
+    "name": "Beylerbeyi 50cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-beylerbeyi-50cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0.0077,
+    "detections": [
+      {
+        "text": "GOBEK",
+        "confidence": 0.804,
+        "areaRatio": 0.0016
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.823,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.732,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.812,
+        "areaRatio": 0.0012
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.768,
+        "areaRatio": 0.0009
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.798,
+        "areaRatio": 0.0008
+      },
+      {
+        "text": "%45alk",
+        "confidence": 0.717,
+        "areaRatio": 0.0004
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-beylerbeyi-70cl",
+    "name": "Beylerbeyi 70cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-beylerbeyi-70cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0.0077,
+    "detections": [
+      {
+        "text": "GOBEK",
+        "confidence": 0.804,
+        "areaRatio": 0.0016
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.823,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.732,
+        "areaRatio": 0.0014
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.812,
+        "areaRatio": 0.0012
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.768,
+        "areaRatio": 0.0009
+      },
+      {
+        "text": "GOBEK",
+        "confidence": 0.798,
+        "areaRatio": 0.0008
+      },
+      {
+        "text": "%45alk",
+        "confidence": 0.717,
+        "areaRatio": 0.0004
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-coca-cola-330ml",
+    "name": "Coca Cola(330ml)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-coca-cola-330ml.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0.0356,
+    "detections": [
+      {
+        "text": "ORIGINAL TASTE",
+        "confidence": 0.867,
+        "areaRatio": 0.0173
+      },
+      {
+        "text": "330r",
+        "confidence": 0.7,
+        "areaRatio": 0.0183
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-efe-gold-100cl",
+    "name": "Efe Gold 100cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-efe-gold-100cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-efe-gold-35cl",
+    "name": "Efe Gold 35cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-efe-gold-35cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-efe-gold-50cl",
+    "name": "Efe Gold 50cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-efe-gold-50cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-efe-gold-70cl",
+    "name": "Efe Gold 70cl",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-efe-gold-70cl.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-ezine-peyniri",
+    "name": "Ezine Peyniri",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-ezine-peyniri.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-fanta-330ml",
+    "name": "Fanta(330ml)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-fanta-330ml.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0.2128,
+    "detections": [
+      {
+        "text": "FANT",
+        "confidence": 0.788,
+        "areaRatio": 0.1744
+      },
+      {
+        "text": "orange",
+        "confidence": 0.852,
+        "areaRatio": 0.01
+      },
+      {
+        "text": "330ml",
+        "confidence": 0.767,
+        "areaRatio": 0.0284
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-ispanakli-gozleme",
+    "name": "Ispanaklı Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-ispanakli-gozleme.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-karadut-suyu",
+    "name": "Karadut Suyu",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-karadut-suyu.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-karisik-et-izgara-700gr",
+    "name": "Karışık Et Izgara(700gr)",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-karisik-et-izgara-700gr.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kasarli-sucuklu",
+    "name": "Kaşarlı/Sucuklu",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kasarli-sucuklu.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kayisi-suyu-ev-yapimi",
+    "name": "Kayısı Suyu(Ev Yapımı)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kayisi-suyu-ev-yapimi.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kiymali-gozleme",
+    "name": "Kıymalı Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kiymali-gozleme.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kofte-200gr",
+    "name": "Köfte(200gr)",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kofte-200gr.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kofte-tavuk-sis-300gr",
+    "name": "Köfte~Tavuk Şiş (300gr)",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kofte-tavuk-sis-300gr.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kuzu-kulbasti-200gr",
+    "name": "Kuzu Külbastı(200gr)",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kuzu-kulbasti-200gr.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kuzu-pirzola-200gr",
+    "name": "Kuzu Pirzola(200gr)",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kuzu-pirzola-200gr.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-kuzu-sis-200gr",
+    "name": "Kuzu Şiş(200gr)",
+    "category": "izgara-et-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-kuzu-sis-200gr.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-limonata-ev-yapimi",
+    "name": "Limonata(Ev Yapımı)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-limonata-ev-yapimi.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-menemen",
+    "name": "Menemen",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-menemen.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-mezeler",
+    "name": "Mezeler",
+    "category": "meze-cesitleri",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-mezeler.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-omlet",
+    "name": "Omlet",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-omlet.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-otlu-gozleme",
+    "name": "Otlu Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-otlu-gozleme.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-patatesli-gozleme",
+    "name": "Patatesli Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-patatesli-gozleme.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-patlicanli-gozleme",
+    "name": "Patlıcanlı Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-patlicanli-gozleme.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-peynirli-gozleme",
+    "name": "Peynirli Gözleme",
+    "category": "gozleme",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-peynirli-gozleme.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-pinar-premium-1lt",
+    "name": "Pınar Premium(1lt)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-pinar-premium-1lt.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0.0234,
+    "detections": [
+      {
+        "text": "PINAR",
+        "confidence": 0.825,
+        "areaRatio": 0.0037
+      },
+      {
+        "text": "Premium",
+        "confidence": 0.815,
+        "areaRatio": 0.0013
+      },
+      {
+        "text": "PINAR",
+        "confidence": 0.813,
+        "areaRatio": 0.0184
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-pisi-ekstra",
+    "name": "Pişi(Ekstra)",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-pisi-ekstra.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-serpme-kahvalti",
+    "name": "Serpme Kahvaltı",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-serpme-kahvalti.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-sigara-boregi",
+    "name": "Sigara Böreği",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-sigara-boregi.webp",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-soda",
+    "name": "Soda",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-soda.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-sprite-330ml",
+    "name": "Sprite(330ml)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-sprite-330ml.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0.0014,
+    "detections": [
+      {
+        "text": "144",
+        "confidence": 0.746,
+        "areaRatio": 0.0008
+      },
+      {
+        "text": "kcal",
+        "confidence": 0.771,
+        "areaRatio": 0.0006
+      }
+    ]
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-sucuklu-yumurta",
+    "name": "Sucuklu Yumurta",
+    "category": "kahvalti",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-sucuklu-yumurta.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": false,
+    "textAreaRatio": 0,
+    "detections": []
+  },
+  {
+    "kind": "product",
+    "slug": "laden-kahvalti-et-restoran",
+    "item_id": "laden-kahvalti-et-restoran-visne-suyu-ev-yapimi",
+    "name": "Vişne Suyu(Ev Yapımı)",
+    "category": "icecekler",
+    "imageUrl": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v6/laden-kahvalti-et-restoran-visne-suyu-ev-yapimi.jpg",
+    "needsReplacement": false,
+    "explicitWatermark": false,
+    "packagedDrink": true,
+    "textAreaRatio": 0,
+    "detections": []
+  }
+]

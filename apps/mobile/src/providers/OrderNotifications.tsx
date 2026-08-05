@@ -1,18 +1,21 @@
 import * as Notifications from 'expo-notifications';
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
-import { fetchOrders } from '@/lib/api';
+import { fetchOrders, registerPushToken } from '@/lib/api';
 import { useAuth } from './AuthProvider';
 
 export function OrderNotifications() {
   const { session } = useAuth();
+  const station = session?.user.role === 'mutfak' ? 'kitchen' : session?.user.role === 'bar' ? 'bar' : undefined;
   const previous = useRef<Map<string, string> | null>(null);
   const ready = useRef(false);
   const query = useQuery({
-    queryKey: ['mobile-orders', session?.user.restaurantSlug],
+    queryKey: ['mobile-orders', session?.user.restaurantSlug, station],
     enabled: Boolean(session),
-    queryFn: () => fetchOrders(session!.token, session!.user.restaurantSlug),
+    queryFn: () => fetchOrders(session!.token, session!.user.restaurantSlug, { station }),
     refetchInterval: 15000,
     staleTime: 0,
   });
@@ -20,7 +23,7 @@ export function OrderNotifications() {
   useEffect(() => {
     previous.current = null;
     ready.current = false;
-    if (!session || Platform.OS === 'web') return;
+    if (!session || Platform.OS === 'web' || !Device.isDevice) return;
     let cancelled = false;
     void (async () => {
       const permission = await Notifications.getPermissionsAsync();
@@ -28,10 +31,13 @@ export function OrderNotifications() {
       if (cancelled || result.status !== 'granted') return;
       Notifications.setNotificationHandler({ handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }) });
       await Notifications.setNotificationChannelAsync('orders', { name: 'Siparişler', importance: Notifications.AndroidImportance.HIGH });
+      const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId;
+      const pushToken = (await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined)).data;
+      if (pushToken) await registerPushToken(session.token, session.user.restaurantSlug, pushToken);
       ready.current = true;
     })();
     return () => { cancelled = true; };
-  }, [session?.token]);
+  }, [session]);
 
   useEffect(() => {
     if (!ready.current || !query.data?.orders) return;

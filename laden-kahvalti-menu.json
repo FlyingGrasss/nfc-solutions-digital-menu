@@ -1,0 +1,404 @@
+{
+  "categories": [
+    {
+      "id": "kahvalti",
+      "label": "Kahvaltı",
+      "imageQuery": "traditional Turkish breakfast spread serpme kahvalti restaurant table food no text",
+      "dark": false,
+      "products": [
+        {
+          "id": "laden-kahvalti-et-restoran-serpme-kahvalti",
+          "name": "Serpme Kahvaltı",
+          "image": "/ladenMenu/serpme kahvaltı.jpg",
+          "description": "Sıcaklar; Patates kızartması, sigara böreği, pişi, sahanda yumurta, salçalı sosis",
+          "price": 600,
+          "station": "kitchen",
+          "imageQuery": "traditional Turkish breakfast spread serpme kahvalti restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-pisi-ekstra",
+          "name": "Pişi(Ekstra)",
+          "image": "/ladenMenu/Pişi Ekstra.webp",
+          "price": 250,
+          "station": "kitchen",
+          "imageQuery": "Turkish pisi fried dough restaurant plate food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-menemen",
+          "name": "Menemen",
+          "image": "/ladenMenu/menemen.webp",
+          "price": 250,
+          "station": "kitchen",
+          "imageQuery": "menemen Turkish scrambled eggs tomato pepper skillet restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-sucuklu-yumurta",
+          "name": "Sucuklu Yumurta",
+          "price": 350,
+          "station": "kitchen",
+          "imageQuery": "sucuklu yumurta Turkish sausage eggs skillet restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-omlet",
+          "name": "Omlet",
+          "image": "/ladenMenu/Omlet.webp",
+          "price": 150,
+          "station": "kitchen",
+          "imageQuery": "Turkish omelette restaurant plate food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-sigara-boregi",
+          "name": "Sigara Böreği",
+          "image": "/ladenMenu/Sigara Böreği.webp",
+          "description": "Porsiyon (4 adet)",
+          "price": 250,
+          "station": "kitchen",
+          "imageQuery": "crispy Turkish borek rolls plate food photography"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-ezine-peyniri",
+          "name": "Ezine Peyniri",
+          "description": "Domates, Salatalık, Biber (2 adet)",
+          "price": 250,
+          "station": "kitchen",
+          "imageQuery": "Turkish white cheese tomatoes cucumber peppers breakfast plate food no text"
+        }
+      ]
+    },
+    {
+      "id": "izgara-et-cesitleri",
+      "label": "Izgara Et Çeşitleri",
+      "imageQuery": "Turkish mixed grill kebab restaurant platter food no text",
+      "dark": false,
+      "products": [
+        {
+          "id": "laden-kahvalti-et-restoran-kofte-200gr",
+          "name": "Köfte(200gr)",
+          "image": "/ladenMenu/Köfte 2.webp",
+          "price": 550,
+          "station": "kitchen",
+          "imageQuery": "Turkish kofte meatballs restaurant plate food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kofte-tavuk-sis-300gr",
+          "name": "Köfte~Tavuk Şiş (300gr)",
+          "description": "İki adet tavuk şiş, iki adet köfte, köz domates, köz biber, patates kızartması",
+          "price": 600,
+          "station": "kitchen",
+          "imageQuery": "Turkish kofte chicken shish mixed grill restaurant platter food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kuzu-kulbasti-200gr",
+          "name": "Kuzu Külbastı(200gr)",
+          "image": "/ladenMenu/Kuzu Külbastı.webp",
+          "description": "Marine edilmiş kuzu etinden külbastı, köz ateşinde pişirilip, közlenmiş sebzelerle servis edilir.",
+          "price": 700,
+          "station": "kitchen",
+          "imageQuery": "Turkish lamb kulbasti grilled meat restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kuzu-sis-200gr",
+          "name": "Kuzu Şiş(200gr)",
+          "image": "/ladenMenu/Kuzu şiş.webp",
+          "description": "Marine edilmiş kuzu etinden şiş, köz ateşinde pişirilip, közlenmiş sebzelerle servis edilir.",
+          "price": 700,
+          "station": "kitchen",
+          "imageQuery": "Turkish lamb shish kebab restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kuzu-pirzola-200gr",
+          "name": "Kuzu Pirzola(200gr)",
+          "description": "Közlenmiş biber, domates ve soğan",
+          "price": 800,
+          "station": "kitchen",
+          "imageQuery": "Turkish lamb chops grilled restaurant platter food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-karisik-et-izgara-700gr",
+          "name": "Karışık Et Izgara(700gr)",
+          "image": "/ladenMenu/Karışık Et Izgara 4.webp",
+          "description": "Marine edilmiş kuzu etinden, köz ateşinde pişirilip, közlenmiş sebzelerle servis edilir.",
+          "price": 2400,
+          "station": "kitchen",
+          "imageQuery": "Turkish mixed grill lamb restaurant platter food no text"
+        }
+      ]
+    },
+    {
+      "id": "meze-cesitleri",
+      "label": "Meze Çeşitleri",
+      "imageQuery": "Turkish meze appetizer platter restaurant food no text",
+      "dark": false,
+      "products": [
+        {
+          "id": "laden-kahvalti-et-restoran-mezeler",
+          "name": "Mezeler",
+          "description": "Tüm meze çeşitleri",
+          "price": 250,
+          "station": "kitchen",
+          "imageQuery": "Turkish appetizer meze platter restaurant food photography"
+        }
+      ]
+    },
+    {
+      "id": "gozleme",
+      "label": "Gözleme",
+      "image": "/ladenMenu/Gözleme.webp",
+      "imageQuery": "Turkish gozleme flatbread restaurant food no text",
+      "dark": false,
+      "products": [
+        {
+          "id": "laden-kahvalti-et-restoran-peynirli-gozleme",
+          "name": "Peynirli Gözleme",
+          "price": 300,
+          "station": "kitchen",
+          "imageQuery": "Turkish cheese gozleme flatbread restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kiymali-gozleme",
+          "name": "Kıymalı Gözleme",
+          "price": 350,
+          "station": "kitchen",
+          "imageQuery": "Turkish minced meat gozleme flatbread restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kasarli-sucuklu",
+          "name": "Kaşarlı/Sucuklu",
+          "price": 350,
+          "station": "kitchen",
+          "imageQuery": "Turkish cheese sausage stuffed flatbread gozleme food photography"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-patatesli-gozleme",
+          "name": "Patatesli Gözleme",
+          "price": 300,
+          "station": "kitchen",
+          "imageQuery": "Turkish potato gozleme flatbread restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-otlu-gozleme",
+          "name": "Otlu Gözleme",
+          "price": 300,
+          "station": "kitchen",
+          "imageQuery": "Turkish herb gozleme flatbread restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-ispanakli-gozleme",
+          "name": "Ispanaklı Gözleme",
+          "image": "/ladenMenu/Gözleme.webp",
+          "price": 300,
+          "station": "kitchen",
+          "imageQuery": "Turkish spinach gozleme flatbread restaurant food no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-patlicanli-gozleme",
+          "name": "Patlıcanlı Gözleme",
+          "price": 300,
+          "station": "kitchen",
+          "imageQuery": "Turkish eggplant gozleme flatbread restaurant food no text"
+        }
+      ]
+    },
+    {
+      "id": "raki",
+      "label": "Rakı",
+      "imageQuery": "raki glasses Turkish restaurant table no label",
+      "dark": true,
+      "products": [
+        {
+          "id": "laden-kahvalti-et-restoran-beylerbeyi-35cl",
+          "name": "Beylerbeyi 35cl",
+          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "price": 1900,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Beylerbeyi Göbek Rakı bottle product image white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-beylerbeyi-50cl",
+          "name": "Beylerbeyi 50cl",
+          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "price": 2600,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Beylerbeyi Göbek Rakı bottle product image white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-beylerbeyi-70cl",
+          "name": "Beylerbeyi 70cl",
+          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "price": 3300,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Beylerbeyi Göbek Rakı bottle product image white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-beylerbeyi-100cl",
+          "name": "Beylerbeyi 100cl",
+          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "price": 4200,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Beylerbeyi Göbek Rakı bottle product image white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-efe-gold-35cl",
+          "name": "Efe Gold 35cl",
+          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "price": 1700,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Efe Gold raki bottle product photo"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-efe-gold-50cl",
+          "name": "Efe Gold 50cl",
+          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "price": 2300,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Efe Gold raki bottle product photo"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-efe-gold-70cl",
+          "name": "Efe Gold 70cl",
+          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "price": 3800,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Efe Gold raki bottle product photo"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-efe-gold-100cl",
+          "name": "Efe Gold 100cl",
+          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "price": 3000,
+          "station": "bar",
+          "subcategory": "Alkollü İçecekler",
+          "imageQuery": "Efe Gold raki bottle product photo"
+        }
+      ]
+    },
+    {
+      "id": "icecekler",
+      "label": "İçecekler",
+      "imageQuery": "restaurant drinks glasses colorful food photography",
+      "dark": true,
+      "products": [
+        {
+          "id": "laden-kahvalti-et-restoran-limonata-ev-yapimi",
+          "name": "Limonata(Ev Yapımı)",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Ev Yapımı İçecekler",
+          "imageQuery": "homemade lemonade glass Turkish restaurant no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-visne-suyu-ev-yapimi",
+          "name": "Vişne Suyu(Ev Yapımı)",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Ev Yapımı İçecekler",
+          "imageQuery": "homemade sour cherry juice glass Turkish restaurant no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-kayisi-suyu-ev-yapimi",
+          "name": "Kayısı Suyu(Ev Yapımı)",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Ev Yapımı İçecekler",
+          "imageQuery": "homemade apricot juice glass Turkish restaurant no text"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-karadut-suyu",
+          "name": "Karadut Suyu",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Ev Yapımı İçecekler",
+          "imageQuery": "black mulberry juice glass food photography"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-coca-cola-330ml",
+          "name": "Coca Cola(330ml)",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Gazlı İçecekler",
+          "imageQuery": "Coca Cola 330ml can product photo white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-sprite-330ml",
+          "name": "Sprite(330ml)",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Gazlı İçecekler",
+          "imageQuery": "Sprite 330ml can product photo white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-fanta-330ml",
+          "name": "Fanta(330ml)",
+          "price": 125,
+          "station": "bar",
+          "subcategory": "Gazlı İçecekler",
+          "imageQuery": "Fanta 330ml can product photo white background"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-pinar-premium-1lt",
+          "name": "Pınar Premium(1lt)",
+          "price": 75,
+          "image": "/assets/laden-kahvalti-et-restoran/pinar-premium-1lt.jpg",
+          "station": "bar",
+          "subcategory": "Su & Soda",
+          "imageQuery": "Pınar Premium 1L su şişesi ürün görseli"
+        },
+        {
+          "id": "laden-kahvalti-et-restoran-soda",
+          "name": "Soda",
+          "price": 60,
+          "station": "bar",
+          "subcategory": "Su & Soda",
+          "imageQuery": "sparkling water glass food photography"
+        }
+      ]
+    }
+  ],
+  "nutrition": {
+    "laden-kahvalti-et-restoran-serpme-kahvalti": { "calories": 1250, "protein": 43, "fat": 78, "carbohydrates": 102, "fiber": 10 },
+    "laden-kahvalti-et-restoran-pisi-ekstra": { "calories": 420, "protein": 8, "fat": 22, "carbohydrates": 46, "fiber": 2 },
+    "laden-kahvalti-et-restoran-menemen": { "calories": 350, "protein": 17, "fat": 24, "carbohydrates": 13, "fiber": 4 },
+    "laden-kahvalti-et-restoran-sucuklu-yumurta": { "calories": 520, "protein": 26, "fat": 42, "carbohydrates": 5, "fiber": 0 },
+    "laden-kahvalti-et-restoran-omlet": { "calories": 300, "protein": 19, "fat": 22, "carbohydrates": 4, "fiber": 1 },
+    "laden-kahvalti-et-restoran-sigara-boregi": { "calories": 430, "protein": 12, "fat": 26, "carbohydrates": 35, "fiber": 2 },
+    "laden-kahvalti-et-restoran-ezine-peyniri": { "calories": 300, "protein": 15, "fat": 22, "carbohydrates": 12, "fiber": 3 },
+    "laden-kahvalti-et-restoran-kofte-200gr": { "calories": 520, "protein": 38, "fat": 38, "carbohydrates": 5, "fiber": 1 },
+    "laden-kahvalti-et-restoran-kofte-tavuk-sis-300gr": { "calories": 680, "protein": 55, "fat": 38, "carbohydrates": 35, "fiber": 5 },
+    "laden-kahvalti-et-restoran-kuzu-kulbasti-200gr": { "calories": 570, "protein": 46, "fat": 38, "carbohydrates": 12, "fiber": 4 },
+    "laden-kahvalti-et-restoran-kuzu-sis-200gr": { "calories": 560, "protein": 44, "fat": 36, "carbohydrates": 13, "fiber": 4 },
+    "laden-kahvalti-et-restoran-kuzu-pirzola-200gr": { "calories": 650, "protein": 43, "fat": 48, "carbohydrates": 12, "fiber": 4 },
+    "laden-kahvalti-et-restoran-karisik-et-izgara-700gr": { "calories": 1800, "protein": 145, "fat": 122, "carbohydrates": 35, "fiber": 8 },
+    "laden-kahvalti-et-restoran-mezeler": { "calories": 450, "protein": 12, "fat": 29, "carbohydrates": 36, "fiber": 9 },
+    "laden-kahvalti-et-restoran-peynirli-gozleme": { "calories": 550, "protein": 20, "fat": 24, "carbohydrates": 58, "fiber": 4 },
+    "laden-kahvalti-et-restoran-kiymali-gozleme": { "calories": 620, "protein": 28, "fat": 28, "carbohydrates": 56, "fiber": 4 },
+    "laden-kahvalti-et-restoran-kasarli-sucuklu": { "calories": 680, "protein": 30, "fat": 40, "carbohydrates": 48, "fiber": 3 },
+    "laden-kahvalti-et-restoran-patatesli-gozleme": { "calories": 520, "protein": 12, "fat": 20, "carbohydrates": 68, "fiber": 6 },
+    "laden-kahvalti-et-restoran-otlu-gozleme": { "calories": 470, "protein": 13, "fat": 18, "carbohydrates": 59, "fiber": 5 },
+    "laden-kahvalti-et-restoran-ispanakli-gozleme": { "calories": 510, "protein": 16, "fat": 21, "carbohydrates": 62, "fiber": 7 },
+    "laden-kahvalti-et-restoran-patlicanli-gozleme": { "calories": 500, "protein": 13, "fat": 20, "carbohydrates": 64, "fiber": 8 },
+    "laden-kahvalti-et-restoran-beylerbeyi-35cl": { "calories": 920, "protein": 0, "fat": 0, "carbohydrates": 8, "fiber": 0 },
+    "laden-kahvalti-et-restoran-beylerbeyi-50cl": { "calories": 1320, "protein": 0, "fat": 0, "carbohydrates": 10, "fiber": 0 },
+    "laden-kahvalti-et-restoran-beylerbeyi-70cl": { "calories": 1840, "protein": 0, "fat": 0, "carbohydrates": 14, "fiber": 0 },
+    "laden-kahvalti-et-restoran-beylerbeyi-100cl": { "calories": 2620, "protein": 0, "fat": 0, "carbohydrates": 20, "fiber": 0 },
+    "laden-kahvalti-et-restoran-efe-gold-35cl": { "calories": 920, "protein": 0, "fat": 0, "carbohydrates": 8, "fiber": 0 },
+    "laden-kahvalti-et-restoran-efe-gold-50cl": { "calories": 1320, "protein": 0, "fat": 0, "carbohydrates": 10, "fiber": 0 },
+    "laden-kahvalti-et-restoran-efe-gold-70cl": { "calories": 1840, "protein": 0, "fat": 0, "carbohydrates": 14, "fiber": 0 },
+    "laden-kahvalti-et-restoran-efe-gold-100cl": { "calories": 2620, "protein": 0, "fat": 0, "carbohydrates": 20, "fiber": 0 },
+    "laden-kahvalti-et-restoran-limonata-ev-yapimi": { "calories": 110, "protein": 0, "fat": 0, "carbohydrates": 27, "fiber": 0 },
+    "laden-kahvalti-et-restoran-visne-suyu-ev-yapimi": { "calories": 115, "protein": 0, "fat": 0, "carbohydrates": 29, "fiber": 1 },
+    "laden-kahvalti-et-restoran-kayisi-suyu-ev-yapimi": { "calories": 120, "protein": 1, "fat": 0, "carbohydrates": 29, "fiber": 1 },
+    "laden-kahvalti-et-restoran-karadut-suyu": { "calories": 105, "protein": 0, "fat": 0, "carbohydrates": 26, "fiber": 1 },
+    "laden-kahvalti-et-restoran-coca-cola-330ml": { "calories": 139, "protein": 0, "fat": 0, "carbohydrates": 35, "fiber": 0 },
+    "laden-kahvalti-et-restoran-sprite-330ml": { "calories": 131, "protein": 0, "fat": 0, "carbohydrates": 33, "fiber": 0 },
+    "laden-kahvalti-et-restoran-fanta-330ml": { "calories": 145, "protein": 0, "fat": 0, "carbohydrates": 36, "fiber": 0 },
+    "laden-kahvalti-et-restoran-pinar-premium-1lt": { "calories": 0, "protein": 0, "fat": 0, "carbohydrates": 0, "fiber": 0 },
+    "laden-kahvalti-et-restoran-soda": { "calories": 0, "protein": 0, "fat": 0, "carbohydrates": 0, "fiber": 0 }
+  }
+}

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { cancelPendingOrderChanges, recordPayment, reverseLastPayment, updateOrderNote, updateOrderStatus } from "@/lib/store";
 import type { OrderStatus, PaymentType } from "@/lib/types";
 
@@ -19,7 +19,7 @@ export async function PATCH(
   };
 
   try {
-    const access = await authorizeRestaurantSession(undefined, request);
+    const access = await authorizeRestaurantSession(undefined, request, roleSets.orders);
     if (!access.ok) return restaurantAuthResponse(access);
     const session = access.session;
 

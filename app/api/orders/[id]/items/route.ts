@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { mutateOrderItem } from "@/lib/store";
 import type { ItemFlag } from "@/lib/types";
 
@@ -25,7 +25,7 @@ export async function PATCH(
   }
 
   try {
-    const access = await authorizeRestaurantSession(undefined, request);
+    const access = await authorizeRestaurantSession(undefined, request, roleSets.orders);
     if (!access.ok) return restaurantAuthResponse(access);
     const order = await mutateOrderItem(id, body.itemId, body.action, body.flag, access.session.name, access.session.restaurantSlug);
     return NextResponse.json({ order });

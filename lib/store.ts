@@ -39,8 +39,9 @@ import type {
   TableGroup
 } from "./types";
 import { isAvailabilityDisabled, productKey } from "./utils";
+import { hashPassword } from "./password";
 
-type EventPayload = { type: "orders" | "products" | "settings" | "logs" | "table_groups" | "availability" | "push" | "expenses" | "stock" | "restaurant"; order?: Order };
+type EventPayload = { type: "orders" | "products" | "settings" | "logs" | "table_groups" | "availability" | "push" | "expenses" | "stock" | "restaurant"; restaurantSlug?: string; order?: Order };
 
 type RestaurantScope = {
   restaurantId: string;
@@ -242,7 +243,7 @@ async function seedRestaurantDefaults(restaurantId: string) {
   const legacyStaff = await prisma.staff.count({ where: { restaurant_id: null } });
   if (exactStaff === 0 && legacyStaff === 0) {
     await prisma.staff.createMany({
-      data: defaultStaff.map((staff) => ({ ...staff, id: id(), restaurant_id: restaurantId })),
+      data: defaultStaff.map((staff) => ({ ...staff, id: id(), restaurant_id: restaurantId, password: hashPassword(staff.password) })),
       skipDuplicates: true
     });
   }
@@ -263,10 +264,19 @@ export async function ensureDefaultRestaurant() {
   return restaurant;
 }
 
+export async function restaurantSlugExists(slug?: string | null) {
+  const normalizedSlug = slug?.trim().toLocaleLowerCase("tr-TR");
+  if (!normalizedSlug) return false;
+  await ensureDefaultRestaurant();
+  const restaurant = await prisma.restaurant.findUnique({ where: { slug: normalizedSlug }, select: { id: true } });
+  return Boolean(restaurant);
+}
+
 export async function getRestaurantScope(slug?: string | null): Promise<RestaurantScope> {
   const fallback = await ensureDefaultRestaurant();
   const normalizedSlug = slug?.trim().toLocaleLowerCase("tr-TR");
   const restaurant = normalizedSlug ? await prisma.restaurant.findUnique({ where: { slug: normalizedSlug } }) : fallback;
+  if (normalizedSlug && !restaurant) throw new Error("Restoran bulunamadı.");
   const resolved = restaurant ?? fallback;
   return {
     restaurantId: resolved.id,
@@ -389,6 +399,22 @@ export function subscribe(listener: (event: EventPayload) => void) {
 
 function publish(event: EventPayload) {
   emitter.emit("change", event);
+  if (event.type === "orders" && event.restaurantSlug && event.order) void sendExpoOrderNotification(event.restaurantSlug, event.order);
+}
+
+async function sendExpoOrderNotification(restaurantSlug: string, order: Order) {
+  try {
+    const restaurant = await prisma.restaurant.findUnique({ where: { slug: restaurantSlug }, select: { id: true } });
+    if (!restaurant) return;
+    const subscriptions = await prisma.pushSubscription.findMany({ where: { restaurant_id: restaurant.id } });
+    const messages = subscriptions
+      .filter((subscription) => (subscription.keys as { type?: string }).type === "expo")
+      .map((subscription) => ({ to: subscription.endpoint, sound: "default", title: "Yeni sipariş", body: `Masa ${order.table_no} · ${order.items.reduce((sum, item) => sum + item.qty, 0)} ürün`, data: { orderId: order.id } }));
+    if (!messages.length) return;
+    await fetch("https://exp.host/--/api/v2/push/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(messages) });
+  } catch {
+    // Notifications must never make a successful order mutation fail.
+  }
 }
 
 function id() {
@@ -561,7 +587,7 @@ export async function createOrder(payload: { table_no: string; items: OrderItem[
         amount: orderTotal(items)
       }
     });
-    publish({ type: "orders", order: mapped });
+    publish({ type: "orders", restaurantSlug: scope.slug, order: mapped });
     publish({ type: "logs" });
     return mapped;
   });
@@ -601,7 +627,7 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
         }
       });
       publish({ type: "logs" });
-      publish({ type: "orders", order: mapped });
+      publish({ type: "orders", restaurantSlug: scope.slug, order: mapped });
       return mapped;
     }
 
@@ -641,7 +667,7 @@ export async function addOrderItemsForTable(payload: { table_no: string; items: 
     
     publish({ type: "logs" });
     const mapped = mapOrder(updated);
-    publish({ type: "orders", order: mapped });
+    publish({ type: "orders", restaurantSlug: scope.slug, order: mapped });
     return mapped;
   });
 }
@@ -693,7 +719,7 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus, st
     return mapOrder(updated);
   });
   publish({ type: "logs" });
-  publish({ type: "orders", order: mapped });
+  publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
   return mapped;
 }
 
@@ -733,7 +759,7 @@ export async function recordPayment(orderId: string, type: PaymentType, amount: 
 
     publish({ type: "logs" });
     const mapped = mapOrder(updated);
-    publish({ type: "orders", order: mapped });
+    publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
     return mapped;
   });
 }
@@ -772,7 +798,7 @@ export async function reverseLastPayment(orderId: string, staffName?: string | n
 
     publish({ type: "logs" });
     const mapped = mapOrder(updated);
-    publish({ type: "orders", order: mapped });
+    publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
     return mapped;
   });
 }
@@ -827,7 +853,7 @@ export async function mutateOrderItem(orderId: string, itemId: string, action: "
       });
       publish({ type: "logs" });
       const mapped = mapOrder(updated);
-      publish({ type: "orders", order: mapped });
+      publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
       return mapped;
     }
 
@@ -874,7 +900,7 @@ export async function mutateOrderItem(orderId: string, itemId: string, action: "
 
     publish({ type: "logs" });
     const mapped = mapOrder(updated);
-    publish({ type: "orders", order: mapped });
+    publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
     return mapped;
   });
 }
@@ -903,7 +929,7 @@ export async function cancelPendingOrderChanges(orderId: string, staffName?: str
     });
     publish({ type: "logs" });
     const mapped = mapOrder(updated);
-    publish({ type: "orders", order: mapped });
+    publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
     return mapped;
   });
 }
@@ -1339,14 +1365,14 @@ export async function moveTableOrders(payload: { from_table_no: string; to_table
     });
   });
 
-  publish({ type: "orders" });
-  publish({ type: "table_groups" });
-  publish({ type: "logs" });
+  publish({ type: "orders", restaurantSlug: scope.slug });
+  publish({ type: "table_groups", restaurantSlug: scope.slug });
+  publish({ type: "logs", restaurantSlug: scope.slug });
 }
 
 // Push Subs
-export async function upsertPushSubscription(data: { endpoint: string; keys: { p256dh: string; auth: string }; userAgent?: string | null }): Promise<PushSubscriptionRecord> {
-  const scope = await getRestaurantScope();
+export async function upsertPushSubscription(data: { endpoint: string; keys: { p256dh?: string; auth?: string; type?: "web" | "expo" }; userAgent?: string | null; restaurantSlug?: string | null }): Promise<PushSubscriptionRecord> {
+  const scope = await getRestaurantScope(data.restaurantSlug);
   const sub = await prisma.pushSubscription.upsert({
     where: { endpoint: data.endpoint },
     create: {
@@ -1357,6 +1383,7 @@ export async function upsertPushSubscription(data: { endpoint: string; keys: { p
       user_agent: data.userAgent
     },
     update: {
+      restaurant_id: scope.restaurantId,
       keys: data.keys as any,
       user_agent: data.userAgent
     }
@@ -1372,10 +1399,9 @@ export async function upsertPushSubscription(data: { endpoint: string; keys: { p
   };
 }
 
-export async function deletePushSubscription(endpoint: string): Promise<void> {
-  try {
-    await prisma.pushSubscription.delete({ where: { endpoint } });
-  } catch {}
+export async function deletePushSubscription(endpoint: string, restaurantSlug?: string | null): Promise<void> {
+  const scope = await getRestaurantScope(restaurantSlug);
+  await prisma.pushSubscription.deleteMany({ where: { endpoint, restaurant_id: scope.restaurantId } });
   publish({ type: "push" });
 }
 
@@ -1401,11 +1427,15 @@ export async function addStaff(data: { name: string; password: string; role: Sta
       id: id(),
       restaurant_id: scope.restaurantId,
       name: data.name,
-      password: data.password,
+      password: hashPassword(data.password),
       role: data.role
     }
   });
   return { ...staff, role: staff.role as StaffRole };
+}
+
+export async function updateStaffPassword(staffId: string, password: string) {
+  await prisma.staff.update({ where: { id: staffId }, data: { password: hashPassword(password) } });
 }
 
 export async function deleteStaff(staffId: string, restaurantSlug?: string | null): Promise<void> {
@@ -1567,8 +1597,8 @@ export async function updateOrderNote(orderId: string, note: string | null, staf
     }
   });
   const mapped = mapOrder(updated);
-  publish({ type: "orders", order: mapped });
-  publish({ type: "logs" });
+  publish({ type: "orders", restaurantSlug: scope?.slug, order: mapped });
+  publish({ type: "logs", restaurantSlug: scope?.slug });
   return mapped;
 }
 

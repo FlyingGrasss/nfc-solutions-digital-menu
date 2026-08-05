@@ -2,6 +2,9 @@ export type StaffRole = 'admin' | 'garson' | 'kasiyer' | 'mutfak' | 'bar';
 export type OrderStatus = 'new' | 'approved' | 'ready' | 'served' | 'paid' | 'completed' | 'cancelled';
 export type ExpensePaymentType = 'cash' | 'card' | 'transfer' | 'other';
 export type PaymentType = 'cash' | 'card';
+export type Station = 'kitchen' | 'bar' | null;
+export type StockState = 'in_stock' | 'low' | 'out';
+export type AvailabilityMode = 'today' | 'forever' | 'until' | null;
 
 export type MobileUser = {
   id: string;
@@ -22,8 +25,9 @@ export type OrderItem = {
   name: string;
   price: number;
   qty: number;
+  category?: string;
   flag?: string | null;
-  station?: 'kitchen' | 'bar' | null;
+  station?: Station;
 };
 
 export type Payment = {
@@ -103,14 +107,51 @@ export type DayClosure = {
 
 export type RestaurantConfig = {
   restaurant: {
+    id?: string;
     slug: string;
     name: string;
     logo: string;
+    logoAlt?: string;
+    heroVideo?: string;
+    contact?: { phone: string };
     phone?: string;
+    landing?: { heading: string };
+    hero?: { eyebrow: string; footer: string; backgroundImage?: string; buttons: unknown[] };
+    pageTitles?: { customer: string; admin: string };
+    metaDescription?: string;
     orderingEnabled: boolean;
     secureOrdering: boolean;
     tableTokenDurationMinutes?: number;
+    tables?: string[];
   };
+  categories?: { id: string; label: string; image: string; dark?: boolean }[];
 };
 
 export type RestaurantSettings = { id: string; total_tables: number };
+
+export type Product = {
+  id: string;
+  name: string;
+  category: string;
+  description: string;
+  price: number;
+  image: string;
+  station: Station;
+  subcategory?: string;
+  nutrition: { calories: number; protein: number; fat: number; carbohydrates: number; fiber: number };
+  options?: unknown;
+  stockState?: StockState | null;
+  availability?: ProductAvailability | null;
+};
+
+export type ProductAvailability = {
+  id: string;
+  product_key: string;
+  disabled: boolean;
+  disabled_mode: AvailabilityMode;
+  disabled_until: string | null;
+  stock_state: StockState | null;
+  updated_at: string;
+};
+
+export type TableGroup = { id: string; master_table_no: string; member_tables: string[]; created_at: string };

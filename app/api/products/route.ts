@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { deleteProduct, listProducts, patchProductAvailability, updateProductStation, upsertProduct } from "@/lib/store";
 import type { Product, Station, StockState } from "@/lib/types";
 import { productKey } from "@/lib/utils";
@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as Partial<Product> & { restaurantSlug?: string | null };
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.admin);
   if (!access.ok) return restaurantAuthResponse(access);
   const product = normalizeProductBody(body);
   if (!product.ok) return NextResponse.json({ error: product.error }, { status: 400 });
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
 export async function PATCH(request: NextRequest) {
   const body = (await request.json()) as Partial<Product> & { station?: Station; stockState?: StockState | null; restaurantSlug?: string | null };
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.admin);
   if (!access.ok) return restaurantAuthResponse(access);
   if (!body.id) {
     return NextResponse.json({ error: "Ürün gerekli." }, { status: 400 });
@@ -58,7 +58,7 @@ export async function DELETE(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Ürün gerekli." }, { status: 400 });
-  const access = await authorizeRestaurantSession(searchParams.get("restaurant"), request);
+  const access = await authorizeRestaurantSession(searchParams.get("restaurant"), request, roleSets.admin);
   if (!access.ok) return restaurantAuthResponse(access);
   const product = await deleteProduct(id, access.session.restaurantSlug);
   return NextResponse.json({ product });

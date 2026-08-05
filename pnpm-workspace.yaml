@@ -4,8 +4,11 @@ packages:
 
 allowBuilds:
   '@google/genai': false
+  '@prisma/engines': true
+  prisma: true
   protobufjs: false
   sharp: true
+  unrs-resolver: set this to true or false
 
 onlyBuiltDependencies:
   - "@prisma/client"

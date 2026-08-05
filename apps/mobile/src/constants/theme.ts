@@ -1,18 +1,18 @@
 import { Platform } from 'react-native';
 
 export const Colors = {
-  background: '#f7f5f1',
-  surface: '#ffffff',
-  surfaceMuted: '#efede8',
-  text: '#202321',
-  textMuted: '#6b706c',
-  primary: '#8e1730',
-  primaryDark: '#681024',
-  success: '#168b5a',
-  warning: '#b66a00',
-  danger: '#b3263d',
-  border: '#dedbd4',
-  shadow: '#251b1e',
+  background: '#fef1e8',
+  surface: '#fff4ea',
+  surfaceMuted: '#f7e4d9',
+  text: '#3a0e11',
+  textMuted: '#78534f',
+  primary: '#7c1024',
+  primaryDark: '#530016',
+  success: '#2e9e52',
+  warning: '#a96b00',
+  danger: '#d40924',
+  border: '#e7d3ca',
+  shadow: '#530016',
 };
 
 export const Fonts = Platform.select({

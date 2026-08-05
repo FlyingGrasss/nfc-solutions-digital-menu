@@ -13,6 +13,13 @@ const root = process.cwd();
 const slug = process.argv.find((arg) => arg.startsWith("--slug="))?.slice("--slug=".length) ?? "sushi-city";
 const deleteLocal = process.argv.includes("--delete-local");
 const localDir = path.join(root, "public", "assets", slug);
+const configPath = [
+  path.join(root, `${slug}-menu.json`),
+  path.join(root, "laden-kahvalti-menu.json"),
+].find((candidate) => fs.existsSync(candidate));
+const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, "utf8")) : null;
+const configuredCategoryImages = new Map((config?.categories ?? []).map((category) => [category.id, category.image]));
+const configuredProductImages = new Map((config?.categories ?? []).flatMap((category) => (category.products ?? []).map((product) => [product.id, product.image])));
 const pool = new Pool({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
@@ -39,10 +46,27 @@ function localFile(name) {
   return fs.existsSync(file) ? file : null;
 }
 
+function configuredFile(publicPath) {
+  if (!publicPath || !publicPath.startsWith("/")) return null;
+  const file = path.join(root, "public", publicPath.slice(1));
+  return fs.existsSync(file) ? file : null;
+}
+
+function fileExtension(file) {
+  return path.extname(file).toLowerCase() || ".jpg";
+}
+
+function contentType(file) {
+  const extension = fileExtension(file);
+  if (extension === ".webp") return "image/webp";
+  if (extension === ".png") return "image/png";
+  return "image/jpeg";
+}
+
 async function publish(file, pathname) {
   const result = await put(pathname, fs.readFileSync(file), {
     access: "public",
-    contentType: "image/jpeg",
+    contentType: contentType(file),
     addRandomSuffix: false,
     allowOverwrite: true,
     token: process.env.BLOB_READ_WRITE_TOKEN,
@@ -70,14 +94,17 @@ async function main() {
   ]);
   let categoryCount = 0;
   let productCount = 0;
+  const assetVersion = slug === "laden-kahvalti-et-restoran" ? "v7" : "v6";
 
   for (const category of categories) {
-    const file = localFile(`cat-${slugify(category.label)}.jpg`);
+    const configuredPath = configuredCategoryImages.get(category.category_id);
+    const file = configuredFile(configuredPath) ?? localFile(`cat-${slugify(category.label)}.jpg`);
     if (!file) continue;
+    const extension = fileExtension(file);
     await replaceImage(
       category,
       file,
-      `restaurants/${slug}/categories-v6/${category.category_id}.jpg`,
+      `restaurants/${slug}/categories-${assetVersion}/${category.category_id}${extension}`,
       (imageUrl) => prisma.restaurantCategory.update({ where: { id: category.id }, data: { image_url: imageUrl } }),
     );
     categoryCount += 1;
@@ -86,12 +113,14 @@ async function main() {
   for (const product of products) {
     const suffix = product.id.startsWith(`${slug}-`) ? product.id.slice(slug.length + 1) : null;
     if (!suffix) continue;
-    const file = localFile(`${suffix}.jpg`);
+    const configuredPath = configuredProductImages.get(product.id);
+    const file = configuredFile(configuredPath) ?? localFile(`${suffix}.jpg`);
     if (!file) continue;
+    const extension = fileExtension(file);
     await replaceImage(
       product,
       file,
-      `restaurants/${slug}/products-v6/${product.id}.jpg`,
+      `restaurants/${slug}/products-${assetVersion}/${product.id}${extension}`,
       (imageUrl) => prisma.product.update({ where: { id: product.id }, data: { image_url: imageUrl } }),
     );
     productCount += 1;

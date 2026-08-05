@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import * as ImagePicker from 'expo-image-picker';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -10,7 +11,7 @@ import { useAuth } from '@/providers/AuthProvider';
 
 type Range = 'today' | 'week' | 'month' | 'all';
 type Draft = { id?: string; date: string; category: string; description: string; amount: string; payment_type: ExpensePaymentType };
-const paymentTypes: Array<{ value: ExpensePaymentType; label: string }> = [{ value: 'cash', label: 'Nakit' }, { value: 'card', label: 'Kart' }, { value: 'transfer', label: 'Havale' }, { value: 'other', label: 'Diğer' }];
+const paymentTypes: { value: ExpensePaymentType; label: string }[] = [{ value: 'cash', label: 'Nakit' }, { value: 'card', label: 'Kart' }, { value: 'transfer', label: 'Havale' }, { value: 'other', label: 'Diğer' }];
 const rangeLabels: Record<Range, string> = { today: 'Bugün', week: 'Bu hafta', month: 'Bu ay', all: 'Tümü' };
 
 function isoDate() { return new Date().toISOString().slice(0, 10); }
@@ -40,7 +41,7 @@ export default function ExpensesScreen() {
   const [scanBusy, setScanBusy] = useState(false);
   const queryKey = ['mobile-expenses', session?.user.restaurantSlug, range];
   const categoryKey = ['mobile-expense-categories', session?.user.restaurantSlug];
-  const query = useQuery({ queryKey, enabled: Boolean(session), queryFn: () => fetchExpenses(session!.token, session!.user.restaurantSlug, rangeBounds(range)) });
+  const query = useQuery({ queryKey, enabled: Boolean(session), refetchInterval: 30000, queryFn: () => fetchExpenses(session!.token, session!.user.restaurantSlug, rangeBounds(range)) });
   const categoryQuery = useQuery({ queryKey: categoryKey, enabled: Boolean(session), queryFn: () => fetchExpenseCategories(session!.token, session!.user.restaurantSlug) });
   const addMutation = useMutation({
     mutationFn: (data: { date: string; category: string; description: string; amount: number; payment_type: ExpensePaymentType }) => createExpense(session!.token, session!.user.restaurantSlug, data),
@@ -84,7 +85,8 @@ export default function ExpensesScreen() {
     mutationFn: (name: string) => createExpenseCategory(session!.token, session!.user.restaurantSlug, name),
     onSuccess: ({ category }) => { queryClient.setQueryData<{ categories: typeof category[] }>(categoryKey, (current) => ({ categories: [...(current?.categories ?? []), category] })); setCategoryModal(false); setCategoryName(''); },
   });
-  if (!session) return null;
+  if (!session) return <Redirect href="/login" />;
+  if (!['admin', 'kasiyer'].includes(session.user.role)) return <Redirect href="/dashboard" />;
   const expenses = query.data?.expenses ?? [];
   const categories = categoryQuery.data?.categories ?? [];
   const total = expenses.reduce((sum, expense) => sum + Number(expense.amount), 0);
@@ -159,19 +161,19 @@ export default function ExpensesScreen() {
 
 const styles = StyleSheet.create({
   headerActions: { alignItems: 'flex-end', flexDirection: 'row', gap: 6 },
-  addButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  addButton: { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
   addText: { color: '#fff', fontSize: 12, fontWeight: '800' },
-  secondaryButton: { backgroundColor: Colors.surfaceMuted, borderColor: Colors.border, borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 },
+  secondaryButton: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 },
   secondaryText: { color: Colors.text, fontSize: 12, fontWeight: '800' },
   rangeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  rangeChip: { backgroundColor: Colors.surfaceMuted, borderRadius: 999, paddingHorizontal: 11, paddingVertical: 8 },
-  rangeActive: { backgroundColor: Colors.primary },
+  rangeChip: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: 8, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 8 },
+  rangeActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   rangeText: { color: Colors.text, fontSize: 11, fontWeight: '800' },
   rangeTextActive: { color: '#fff' },
-  totalCard: { backgroundColor: Colors.primaryDark, gap: 4 },
-  totalLabel: { color: '#f5dfe3', fontSize: 12, fontWeight: '800' },
-  totalValue: { color: '#fff', fontSize: 30, fontWeight: '900' },
-  totalMeta: { color: '#f5dfe3', fontSize: 12 },
+  totalCard: { backgroundColor: Colors.surfaceMuted, borderLeftColor: Colors.primary, borderLeftWidth: 4, gap: 4 },
+  totalLabel: { color: Colors.textMuted, fontSize: 12, fontWeight: '800' },
+  totalValue: { color: Colors.primary, fontSize: 30, fontWeight: '900' },
+  totalMeta: { color: Colors.textMuted, fontSize: 12 },
   expenseRow: { alignItems: 'center', flexDirection: 'row', gap: 10, justifyContent: 'space-between' },
   copy: { flex: 1, gap: 4 },
   description: { color: Colors.text, fontSize: 15, fontWeight: '800' },
@@ -185,8 +187,8 @@ const styles = StyleSheet.create({
   undoButton: { color: '#fff', fontSize: 12, fontWeight: '900' },
   modalBackdrop: { backgroundColor: '#00000066', flex: 1, justifyContent: 'flex-end' },
   confirmBackdrop: { alignItems: 'center', backgroundColor: '#00000066', flex: 1, justifyContent: 'center', padding: Spacing.md },
-  modal: { backgroundColor: Colors.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, gap: Spacing.md, padding: Spacing.md, paddingBottom: 28 },
-  confirm: { backgroundColor: Colors.background, borderRadius: 18, gap: Spacing.md, padding: Spacing.md, width: '100%' },
+  modal: { backgroundColor: Colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, gap: Spacing.md, padding: Spacing.md, paddingBottom: 28 },
+  confirm: { backgroundColor: Colors.surface, borderRadius: 12, gap: Spacing.md, padding: Spacing.md, width: '100%' },
   modalTitle: { color: Colors.text, fontSize: 20, fontWeight: '900' },
   sectionTitle: { color: Colors.text, fontSize: 15, fontWeight: '900' },
   twoColumns: { flexDirection: 'row', gap: 10 },

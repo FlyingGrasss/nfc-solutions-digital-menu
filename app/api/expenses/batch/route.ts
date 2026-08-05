@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { createExpense } from "@/lib/store";
 import type { ExpensePaymentType } from "@/lib/types";
 
@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Her harcama için geçerli tarih, kategori, ödeme türü ve tutar gerekli." }, { status: 400 });
   }
 
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.expenseWrite);
   if (!access.ok) return restaurantAuthResponse(access);
   try {
     const expenses = [];

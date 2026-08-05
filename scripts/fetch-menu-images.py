@@ -229,9 +229,43 @@ def query_for(name: str, category: str, item_id: str, kind: str) -> str:
     return f"{cleaned} {category} asian restaurant food"
 
 
-def read_sushi_items(menu_file: Path) -> list[dict[str, str]]:
+def read_sushi_items(menu_file: Path, restaurant_slug: str = "") -> list[dict[str, str]]:
     data = json.loads(menu_file.read_text(encoding="utf-8"))
     items: list[dict[str, str]] = []
+
+    # Newer restaurant configs use a normalized array shape. Keep accepting
+    # the legacy Firebase export below so existing Sushi image workflows stay
+    # unchanged.
+    if isinstance(data.get("categories"), list):
+        for category in data["categories"]:
+            if category.get("visibleOnQr") is False or category.get("visible_on_qr") is False:
+                continue
+            category_name = clean_name(category.get("label") or category.get("name") or "Category")
+            category_id = slugify(category.get("id") or category_name)
+            items.append({
+                "id": category_id,
+                "name": category_name,
+                "category": category_name,
+                "kind": "category",
+                "filename": f"cat-{slugify(category_name)}.jpg",
+                "query": category.get("imageQuery") or query_for(category_name, category_name, category_id, "category"),
+            })
+            for product in category.get("products") or []:
+                if product.get("visibleOnQr") is False or product.get("visible_on_qr") is False:
+                    continue
+                name = clean_name(product.get("name", "Item"))
+                item_id = str(product.get("id") or slugify(name))
+                filename_id = item_id.removeprefix(f"{restaurant_slug}-") if restaurant_slug else slugify(name)
+                items.append({
+                    "id": item_id,
+                    "name": name,
+                    "category": category_name,
+                    "kind": "product",
+                    "filename": f"{filename_id}.jpg",
+                    "query": product.get("imageQuery") or query_for(name, category_name, slugify(name), "product"),
+                })
+        return items
+
     for category in sorted(data.values(), key=lambda row: row.get("no", 9999)):
         if category.get("visible_on_qr") is False:
             continue
@@ -474,7 +508,7 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     manifest_file = output_dir / ".validated-images.json"
     manifest = json.loads(manifest_file.read_text(encoding="utf-8")) if manifest_file.exists() else {}
-    items = read_audit_items(ROOT / args.audit_report, args.slug) if args.audit_report else read_sushi_items(ROOT / args.menu)
+    items = read_audit_items(ROOT / args.audit_report, args.slug) if args.audit_report else read_sushi_items(ROOT / args.menu, args.slug)
     if args.only:
         wanted = {item.strip() for item in args.only.split(",") if item.strip()}
         items = [item for item in items if item["id"] in wanted]

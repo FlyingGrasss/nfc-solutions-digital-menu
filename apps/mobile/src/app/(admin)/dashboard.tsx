@@ -8,7 +8,8 @@ import { useAuth } from '@/providers/AuthProvider';
 
 export default function DashboardScreen() {
   const { session } = useAuth();
-  const query = useQuery({ queryKey: ['mobile-orders', session?.user.restaurantSlug], enabled: Boolean(session), queryFn: () => fetchOrders(session!.token, session!.user.restaurantSlug) });
+  const station = session?.user.role === 'mutfak' ? 'kitchen' : session?.user.role === 'bar' ? 'bar' : undefined;
+  const query = useQuery({ queryKey: ['mobile-orders', session?.user.restaurantSlug, station], enabled: Boolean(session), queryFn: () => fetchOrders(session!.token, session!.user.restaurantSlug, { station }) });
   if (!session) return null;
   const orders = query.data?.orders ?? [];
   const openOrders = orders.filter((order) => !['paid', 'completed', 'cancelled'].includes(order.status));
@@ -28,7 +29,7 @@ export default function DashboardScreen() {
         <MetricCard label="Açık toplam" value={currency(activeRevenue)} />
       </View>
       <Card>
-        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Son aktif siparişler</Text><Pressable onPress={() => router.push('/orders')}><Text style={styles.link}>Tümünü gör</Text></Pressable></View>
+        <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Son aktif siparişler</Text><Pressable onPress={() => router.push(station ? '/kitchen' : '/orders')}><Text style={styles.link}>Tümünü gör</Text></Pressable></View>
         {openOrders.slice(0, 5).map((order) => (
           <View key={order.id} style={styles.orderRow}>
             <View style={styles.orderCopy}><Text style={styles.orderTable}>Masa {order.table_no}</Text><Text style={styles.orderMeta}>{order.items.reduce((sum, item) => sum + item.qty, 0)} ürün · {shortDate(order.created_at)}</Text></View>
@@ -38,12 +39,12 @@ export default function DashboardScreen() {
         {!query.isPending && openOrders.length === 0 ? <Text style={styles.empty}>Açık sipariş yok.</Text> : null}
       </Card>
       <View style={styles.quickGrid}>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/kitchen')}><Text style={styles.quickTitle}>Mutfak</Text><Text style={styles.quickText}>Fişleri ve durumları yönet</Text></Pressable>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/stock')}><Text style={styles.quickTitle}>Stok</Text><Text style={styles.quickText}>Kritik malzemeleri kontrol et</Text></Pressable>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/expenses')}><Text style={styles.quickTitle}>Harcamalar</Text><Text style={styles.quickText}>Güncel giderleri gör</Text></Pressable>
-        <Pressable style={styles.quickCard} onPress={() => router.push('/reports')}><Text style={styles.quickTitle}>Adisyon</Text><Text style={styles.quickText}>Raporlar, ödemeler ve geçmiş</Text></Pressable>
+        {station ? <Pressable style={styles.quickCard} onPress={() => router.push('/kitchen')}><Text style={styles.quickTitle}>{session.user.role === 'bar' ? 'Bar' : 'Mutfak'}</Text><Text style={styles.quickText}>Fişleri ve durumları yönet</Text></Pressable> : null}
+        {['admin', 'mutfak', 'garson', 'kasiyer'].includes(session.user.role) ? <Pressable style={styles.quickCard} onPress={() => router.push('/stock')}><Text style={styles.quickTitle}>Stok</Text><Text style={styles.quickText}>Kritik malzemeleri kontrol et</Text></Pressable> : null}
+        {['admin', 'kasiyer'].includes(session.user.role) ? <Pressable style={styles.quickCard} onPress={() => router.push('/expenses')}><Text style={styles.quickTitle}>Harcamalar</Text><Text style={styles.quickText}>Güncel giderleri gör</Text></Pressable> : null}
+        {['admin', 'garson', 'kasiyer'].includes(session.user.role) ? <Pressable style={styles.quickCard} onPress={() => router.push('/reports')}><Text style={styles.quickTitle}>Adisyon</Text><Text style={styles.quickText}>Raporlar, ödemeler ve geçmiş</Text></Pressable> : null}
         {session.user.role === 'admin' ? <Pressable style={styles.quickCard} onPress={() => router.push('/staff')}><Text style={styles.quickTitle}>Personel</Text><Text style={styles.quickText}>Rolleri ve hesapları yönet</Text></Pressable> : null}
-        <Pressable style={styles.quickCard} onPress={() => router.push('/settings')}><Text style={styles.quickTitle}>Ayarlar</Text><Text style={styles.quickText}>Restoranı düzenle</Text></Pressable>
+        {session.user.role === 'admin' ? <Pressable style={styles.quickCard} onPress={() => router.push('/settings')}><Text style={styles.quickTitle}>Ayarlar</Text><Text style={styles.quickText}>Restoranı ve ürünleri düzenle</Text></Pressable> : null}
       </View>
     </AppScreen>
   );
@@ -62,7 +63,7 @@ const styles = StyleSheet.create({
   orderTotal: { color: Colors.primary, fontSize: 13, fontWeight: '800' },
   empty: { color: Colors.textMuted, paddingVertical: 14, textAlign: 'center' },
   quickGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  quickCard: { backgroundColor: Colors.primaryDark, borderRadius: 13, flexBasis: '47%', flexGrow: 1, gap: 5, minHeight: 105, padding: Spacing.md },
-  quickTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  quickText: { color: '#f5dfe3', fontSize: 12, lineHeight: 17 },
+  quickCard: { backgroundColor: Colors.surface, borderColor: Colors.border, borderLeftColor: Colors.primary, borderLeftWidth: 3, borderRadius: 10, borderWidth: 1, flexBasis: '47%', flexGrow: 1, gap: 5, minHeight: 92, padding: Spacing.md },
+  quickTitle: { color: Colors.primary, fontSize: 16, fontWeight: '800' },
+  quickText: { color: Colors.textMuted, fontSize: 12, lineHeight: 17 },
 });

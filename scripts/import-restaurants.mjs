@@ -4,7 +4,7 @@ dotenv.config({ path: ".env.local", override: true });
 
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID, scryptSync } from "node:crypto";
 import { put } from "@vercel/blob";
 import { Pool } from "pg";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -15,6 +15,12 @@ const pool = new Pool({ connectionString: process.env.DIRECT_URL ?? process.env.
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
 
 const uploadCache = new Map();
+
+function hashSeedPassword(password) {
+  const salt = randomBytes(16).toString("base64url");
+  const digest = scryptSync(password, salt, 64).toString("base64url");
+  return `scrypt$${salt}$${digest}`;
+}
 
 function slugify(value) {
   return String(value)
@@ -143,7 +149,7 @@ function estimateNutrition(product, categoryId) {
   const hasTerm = (value, terms) => terms.some((term) => new RegExp(`(^|[-\\s])${term}($|[-\\s])`).test(value));
   const drinkTerms = ["su", "soda", "cay", "tea", "cola", "kola", "fanta", "sprite", "red-bull", "portakal", "ayran", "bira", "raki", "sake", "espresso", "expresso", "wine", "sarap", "carlsberg", "tuborg"];
 
-  if (category === "icecekler" || hasTerm(text, drinkTerms)) {
+  if (category === "icecekler" || category === "raki" || hasTerm(text, drinkTerms)) {
     if (hasTerm(text, ["su", "soda", "cay", "tea", "espresso", "expresso"])) return n(0, 0, 0, 0, 0);
     if (hasTerm(text, ["ayran"])) return n(80, 4, 3, 8, 0);
     if (hasTerm(text, ["portakal"])) return n(110, 2, 0, 26, 1);
@@ -248,6 +254,67 @@ function loadSushi() {
   };
 }
 
+function loadLaden() {
+  const data = JSON.parse(fs.readFileSync(path.join(root, "laden-kahvalti-menu.json"), "utf8"));
+  const slug = "laden-kahvalti-et-restoran";
+  const categories = data.categories.filter((category) => category.id !== "raki").map((category, index) => ({
+    id: category.id,
+    label: category.label,
+    image: category.image || `/assets/${slug}/cat-${slugify(category.label)}.jpg`,
+    dark: Boolean(category.dark),
+    sortOrder: index,
+  }));
+  const products = data.categories.flatMap((category) => category.products.map((product) => {
+    const productCategory = category.id === "raki" ? "icecekler" : category.id;
+    return {
+    id: product.id,
+    name: product.name,
+    category: productCategory,
+    description: product.description ?? "",
+    price: Number(product.price) || 0,
+    image: product.image || `/assets/${slug}/${product.id.slice(slug.length + 1)}.jpg`,
+    station: product.station ?? null,
+    subcategory: product.subcategory ?? (category.id === "raki" ? "Alkollü İçecekler" : null),
+      nutrition: product.nutrition ?? data.nutrition?.[product.id] ?? estimateNutrition(product, productCategory),
+    options: product.options ?? null,
+    stockState: product.stockState ?? null,
+    };
+  }));
+
+  return {
+    slug,
+    restaurant: {
+      name: "Laden Kahvaltı & Et Restoran",
+      logo: "/ladenMenu/ladenlogo2.jpeg",
+      logoAlt: "Laden Kahvaltı & Et Restoran logosu",
+      heroVideo: "",
+      phone: "",
+      landingHeading: "Günün en güzel kahvaltısı ve ızgara lezzetleri",
+      hero: {
+        eyebrow: "Kahvaltı · Et · Gözleme",
+        footer: "NFC/QR Menü · Masada Sipariş",
+        backgroundImage: "",
+        buttons: [
+          { label: "Kahvaltı", kind: "category", target: "kahvalti", variant: "primary" },
+          { label: "Izgara Etler", kind: "category", target: "izgara-et-cesitleri", variant: "secondary" },
+          { label: "İçecekler", kind: "category", target: "icecekler", variant: "primary" },
+        ],
+      },
+      customerTitle: "Menü — Laden Kahvaltı & Et Restoran",
+      adminTitle: "Admin — Laden Kahvaltı & Et Restoran",
+      metaDescription: "Laden Kahvaltı & Et Restoran dijital menüsü.",
+      isDefault: false,
+      tables: Array.from({ length: 20 }, (_, index) => String(index + 1)),
+    },
+    tableKeys: Object.fromEntries(Array.from({ length: 20 }, (_, index) => {
+      const table = String(index + 1);
+      return [table, `laden-${table}-${String(index + 17).padStart(2, "0")}`];
+    })),
+    categories,
+    products,
+  };
+}
+
 async function seedRestaurant(menu) {
   const existingRestaurant = await prisma.restaurant.findUnique({ where: { slug: menu.slug } });
   const logoBlobPath = menu.slug === "sushi-city"
@@ -301,6 +368,12 @@ async function seedRestaurant(menu) {
     await prisma.restaurantSettings.update({ where: { id: existingSettings.id }, data: { total_tables: menu.restaurant.tables.length } });
   } else {
     await prisma.restaurantSettings.create({ data: { id: randomUUID(), restaurant_id: restaurant.id, total_tables: menu.restaurant.tables.length } });
+  }
+
+  if (menu.slug === "laden-kahvalti-et-restoran") {
+    await prisma.restaurantCategory.deleteMany({
+      where: { restaurant_id: restaurant.id, category_id: { notIn: menu.categories.map((category) => category.id) } },
+    });
   }
 
   for (const category of menu.categories) {
@@ -386,6 +459,22 @@ async function seedRestaurant(menu) {
     });
   }
 
+  if (menu.slug === "laden-kahvalti-et-restoran") {
+    const existingAdmin = await prisma.staff.findFirst({ where: { restaurant_id: restaurant.id, role: "admin" } });
+    if (!existingAdmin) {
+      await prisma.staff.create({
+        data: {
+          id: randomUUID(),
+          restaurant_id: restaurant.id,
+          name: "Admin",
+          password: hashSeedPassword("laden-kahvalti-admin-sifre"),
+          role: "admin",
+        },
+      });
+      console.log("Laden admin account created");
+    }
+  }
+
   console.log(`${menu.restaurant.name}: ${menu.categories.length} categories, ${menu.products.length} products`);
 }
 
@@ -441,7 +530,7 @@ async function deleteUploadedLocalAssets(menus) {
 async function main() {
   const prune = process.argv.includes("--prune-local");
   const deleteUploaded = process.argv.includes("--delete-uploaded-local");
-  const menus = [loadPizza(), loadSushi()];
+  const menus = [loadPizza(), loadSushi(), loadLaden()];
   for (const menu of menus) {
     await seedRestaurant(menu);
   }

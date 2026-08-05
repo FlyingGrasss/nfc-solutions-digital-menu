@@ -167,7 +167,6 @@ export function MenuApp({
 
   useEffect(() => {
     if (tableNo) fetchTableOrders(tableNo);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tableNo]);
 
   const groupedProducts = useMemo(() => {
@@ -311,7 +310,7 @@ export function MenuApp({
           alt=""
           fill
           priority
-          className="object-cover"
+          className="object-cover object-center"
         />
         {restaurant.heroVideo ? (
           <video
@@ -438,7 +437,12 @@ export function MenuApp({
                   src={category.image}
                   alt={category.label}
                   fill
-                  className="object-cover transition duration-300 group-hover:scale-105"
+                  className="object-cover object-center transition duration-300 group-hover:scale-105"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setLightboxSrc(category.image);
+                  }}
+                  title="Görseli büyüt"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
                 <span className="absolute bottom-3 left-3 font-display text-xl font-bold text-white">
@@ -606,6 +610,7 @@ export function MenuApp({
                                         )
                                         .reduce((sum, item) => sum + item.qty, 0)}
                                       onAdd={addToCart}
+                                      onImageClick={(src) => setLightboxSrc(src)}
                                     />
                                   ))}
                                 </div>
@@ -625,6 +630,7 @@ export function MenuApp({
                             .filter((item) => item.productId === product.id)
                             .reduce((sum, item) => sum + item.qty, 0)}
                           onAdd={addToCart}
+                          onImageClick={(src) => setLightboxSrc(src)}
                         />
                       ))}
                   {rows.length === 0 ? (
@@ -676,7 +682,7 @@ export function MenuApp({
                             onClick={() => setLightboxSrc(product.image)}
                             className="relative h-9 w-9 shrink-0 overflow-hidden rounded-lg"
                           >
-                            <Image src={product.image} alt={item.name} fill className="object-cover" />
+                            <Image src={product.image} alt={item.name} fill className="object-cover object-center" />
                           </button>
                         ) : (
                           <div className="h-9 w-9 shrink-0 rounded-lg bg-secondary" />
@@ -751,19 +757,25 @@ export function MenuApp({
       {/* Lightbox */}
       {lightboxSrc ? (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Büyütülmüş menü görseli"
           className="fixed inset-0 z-[200] flex items-center justify-center bg-black/85 backdrop-blur-sm"
           onClick={() => setLightboxSrc(null)}
         >
           <button
+            type="button"
             className="absolute right-4 top-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/10 text-white"
             onClick={() => setLightboxSrc(null)}
             aria-label="Kapat"
           >
             <X className="h-5 w-5" />
           </button>
-          <div className="relative max-h-[80dvh] max-w-[90vw] overflow-hidden rounded-2xl shadow-2xl">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={lightboxSrc} alt="" className="block max-h-[80dvh] max-w-[90vw] object-contain" />
+          <div
+            className="relative max-h-[90dvh] max-w-[95vw] overflow-hidden rounded-2xl shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <img src={lightboxSrc} alt="Büyütülmüş menü görseli" className="block max-h-[90dvh] max-w-[95vw] object-contain" />
           </div>
         </div>
       ) : null}
@@ -828,12 +840,14 @@ function ProductCard({
   orderEnabled = true,
   cartQuantity,
   onAdd,
+  onImageClick,
 }: {
   product: Product;
   compact: boolean;
   darkTheme?: boolean;
   orderEnabled?: boolean;
   cartQuantity: number;
+  onImageClick: (src: string) => void;
   onAdd: (
     product: Product,
     qty: number,
@@ -920,9 +934,12 @@ function ProductCard({
       )}
     >
       <div className={compact ? "flex gap-4 p-4" : ""}>
-        <div
+        <button
+          type="button"
+          onClick={() => onImageClick(product.image)}
+          aria-label={`${product.name} görselini büyüt`}
           className={cn(
-            "relative overflow-hidden bg-accent",
+            "relative block cursor-zoom-in overflow-hidden bg-accent text-left",
             compact
               ? "w-[100px] shrink-0 rounded-2xl aspect-[2/3]"
               : "aspect-[16/10] w-full",
@@ -932,7 +949,7 @@ function ProductCard({
             src={product.image}
             alt={product.name}
             fill
-            className={compact ? "object-cover" : "object-cover"}
+            className="object-cover object-center"
           />
           <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/45 to-transparent" />
           <span className="absolute bottom-3 left-3 rounded-full bg-white/95 px-3 py-1.5 text-lg font-black text-primary shadow-sm">
@@ -948,7 +965,7 @@ function ProductCard({
               Az Kaldı
             </span>
           ) : null}
-        </div>
+        </button>
         <div
           className={cn(
             "space-y-4",
@@ -1178,7 +1195,7 @@ function CartDrawer({
                           onClick={() => onImageClick(product.image)}
                           className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl"
                         >
-                          <Image src={product.image} alt={base} fill className="object-cover" />
+                          <Image src={product.image} alt={base} fill className="object-cover object-center" />
                         </button>
                       ) : null}
                       <div className="min-w-0 flex-1 space-y-1.5">
@@ -1351,7 +1368,7 @@ function CartDrawer({
                             onClick={() => onImageClick(product.image)}
                             className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg"
                           >
-                            <Image src={product.image} alt={item.name} fill className="object-cover" />
+                            <Image src={product.image} alt={item.name} fill className="object-cover object-center" />
                           </button>
                         ) : (
                           <div className="h-10 w-10 shrink-0 rounded-lg bg-card" />

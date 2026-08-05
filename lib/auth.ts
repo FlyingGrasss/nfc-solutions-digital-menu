@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { restaurantSlugExists } from "./store";
+import { passwordsMatch } from "./password";
 import type { StaffRole } from "./types";
 
 export const sessionCookieName = "nfc_session";
@@ -12,6 +14,17 @@ export interface AuthSession {
   restaurantSlug: string;
   exp: number;
 }
+
+export const roleSets = {
+  admin: ["admin"] as StaffRole[],
+  operations: ["admin", "garson", "kasiyer"] as StaffRole[],
+  orders: ["admin", "garson", "kasiyer", "mutfak", "bar"] as StaffRole[],
+  stations: ["admin", "mutfak", "bar"] as StaffRole[],
+  stock: ["admin", "mutfak", "garson", "kasiyer"] as StaffRole[],
+  reports: ["admin", "garson", "kasiyer"] as StaffRole[],
+  expenseWrite: ["admin", "kasiyer"] as StaffRole[],
+  closeDay: ["admin", "kasiyer"] as StaffRole[]
+};
 
 function secret() {
   const value = process.env.BETTER_AUTH_SECRET;
@@ -66,15 +79,23 @@ export type RestaurantAuthResult =
   | { ok: true; session: AuthSession }
   | { ok: false; status: 401 | 403; error: string };
 
-export async function authorizeRestaurantSession(requestedSlug?: string | null, request?: Request): Promise<RestaurantAuthResult> {
+export async function authorizeRestaurantSession(requestedSlug?: string | null, request?: Request, allowedRoles?: readonly StaffRole[]): Promise<RestaurantAuthResult> {
   const session = await getServerSession(request);
   if (!session) {
     return { ok: false, status: 401, error: "Giriş gerekli." };
   }
 
+  if (!(await restaurantSlugExists(session.restaurantSlug))) {
+    return { ok: false, status: 403, error: "Restoran hesabı bulunamadı." };
+  }
+
   const normalizedSlug = requestedSlug?.trim().toLocaleLowerCase("tr-TR");
   if (normalizedSlug && normalizedSlug !== session.restaurantSlug) {
     return { ok: false, status: 403, error: "Bu restoranı düzenlemek için kendi yönetim adresinden giriş yapın." };
+  }
+
+  if (allowedRoles && !allowedRoles.includes(session.role)) {
+    return { ok: false, status: 403, error: "Bu işlem için yetkiniz yok." };
   }
 
   return { ok: true, session };
@@ -84,11 +105,7 @@ export function restaurantAuthResponse(result: Extract<RestaurantAuthResult, { o
   return NextResponse.json({ error: result.error }, { status: result.status });
 }
 
-export function passwordsMatch(left: string, right: string) {
-  const leftBuffer = Buffer.from(left);
-  const rightBuffer = Buffer.from(right);
-  return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
-}
+export { passwordsMatch } from "./password";
 
 export const tableCookieName = "nfc_table";
 

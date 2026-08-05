@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createOrder, getDayClosure, getRestaurantConfig, listOrders } from "@/lib/store";
 import type { OrderItem } from "@/lib/types";
-import { tableCookieName, verifyTableToken, getServerSession } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets, tableCookieName, verifyTableToken, getServerSession } from "@/lib/auth";
 import { todayRangeIstanbul } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
@@ -10,8 +10,14 @@ export async function GET(request: NextRequest) {
   const table_no = searchParams.get("table_no") ?? undefined;
   
   const restaurantSlug = searchParams.get("restaurant");
+  const stationParam = searchParams.get("station");
+  const station = stationParam === "kitchen" || stationParam === "bar" ? stationParam : undefined;
   if (table_no) {
     const session = await getServerSession(request);
+    if (session) {
+      const access = await authorizeRestaurantSession(restaurantSlug, request, roleSets.operations);
+      if (!access.ok) return restaurantAuthResponse(access);
+    }
     const config = await getRestaurantConfig(restaurantSlug);
     if (!session && config.restaurant.secureOrdering) {
       const token = request.cookies.get(tableCookieName)?.value;
@@ -20,12 +26,18 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ orders: [] });
       }
     }
+  } else {
+    const allowedRoles = station === "kitchen"
+      ? ["admin", "mutfak"] as const
+      : station === "bar"
+        ? ["admin", "bar"] as const
+        : roleSets.operations;
+    const access = await authorizeRestaurantSession(restaurantSlug, request, allowedRoles);
+    if (!access.ok) return restaurantAuthResponse(access);
   }
 
   const startIso = searchParams.get("startIso") ?? undefined;
   const endIso = searchParams.get("endIso") ?? undefined;
-  const stationParam = searchParams.get("station");
-  const station = stationParam === "kitchen" || stationParam === "bar" ? stationParam : undefined;
   const orders = await listOrders({ active, table_no, startIso, endIso, station, restaurantSlug });
   return NextResponse.json({ orders });
 }

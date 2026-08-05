@@ -1,8 +1,14 @@
+import { NextRequest } from "next/server";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { subscribe } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const restaurant = new URL(request.url).searchParams.get("restaurant");
+  const access = await authorizeRestaurantSession(restaurant, request, roleSets.orders);
+  if (!access.ok) return restaurantAuthResponse(access);
+  const restaurantSlug = access.session.restaurantSlug;
   const encoder = new TextEncoder();
   let heartbeat: ReturnType<typeof setInterval> | null = null;
   let unsubscribe: (() => void) | null = null;
@@ -25,7 +31,10 @@ export async function GET() {
         }
       };
       send("ready", { ok: true });
-      unsubscribe = subscribe((event) => send(event.type, event));
+      unsubscribe = subscribe((event) => {
+        if (event.restaurantSlug !== restaurantSlug) return;
+        send(event.type, event);
+      });
       heartbeat = setInterval(() => send("heartbeat", { at: new Date().toISOString() }), 15000);
     },
     cancel() {

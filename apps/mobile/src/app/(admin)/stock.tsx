@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Redirect } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import { AppScreen, Card, EmptyState, ErrorBanner, Field, LoadingRow, PrimaryButton, ScreenHeader } from '@/components/mobile-ui';
 import { Colors, Spacing } from '@/constants/theme';
 import { ApiError, createStockCategory, fetchStock, fetchStockCategories, saveStockItem, deleteStockItem } from '@/lib/api';
@@ -17,8 +18,10 @@ export default function StockScreen() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [categoryModal, setCategoryModal] = useState(false);
   const [categoryName, setCategoryName] = useState('');
+  const [search, setSearch] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<StockItem | null>(null);
   const queryKey = ['mobile-stock', session?.user.restaurantSlug];
-  const query = useQuery({ queryKey, enabled: Boolean(session), queryFn: () => fetchStock(session!.token, session!.user.restaurantSlug) });
+  const query = useQuery({ queryKey, enabled: Boolean(session), refetchInterval: 30000, queryFn: () => fetchStock(session!.token, session!.user.restaurantSlug) });
   const categoriesKey = ['mobile-stock-categories', session?.user.restaurantSlug];
   const categoriesQuery = useQuery({ queryKey: categoriesKey, enabled: Boolean(session), queryFn: () => fetchStockCategories(session!.token, session!.user.restaurantSlug) });
   const saveMutation = useMutation({
@@ -46,7 +49,7 @@ export default function StockScreen() {
   const categoryMutation = useMutation({
     mutationFn: (name: string) => createStockCategory(session!.token, session!.user.restaurantSlug, name),
     onSuccess: ({ category: created }) => {
-      queryClient.setQueryData<{ categories: Array<{ id: string; name: string; created_at: string }> }>(categoriesKey, (current) => ({ categories: [...(current?.categories ?? []), created] }));
+      queryClient.setQueryData<{ categories: { id: string; name: string; created_at: string }[] }>(categoriesKey, (current) => ({ categories: [...(current?.categories ?? []), created] }));
       setCategoryName('');
       setCategoryModal(false);
     },
@@ -62,10 +65,11 @@ export default function StockScreen() {
     onError: (_error, _id, context) => { if (context?.previous) queryClient.setQueryData(queryKey, context.previous); },
     onSettled: () => { void queryClient.invalidateQueries({ queryKey, refetchType: 'none' }); },
   });
-  if (!session) return null;
+  if (!session) return <Redirect href="/login" />;
+  if (!['admin', 'mutfak', 'garson', 'kasiyer'].includes(session.user.role)) return <Redirect href={session.user.role === 'bar' ? '/kitchen' : '/dashboard'} />;
   const items = query.data?.stockItems ?? [];
   const categories = ['Tümü', ...(categoriesQuery.data?.categories.map((row) => row.name) ?? Array.from(new Set(items.map((item) => item.category || 'Genel'))))];
-  const visible = category === 'Tümü' ? items : items.filter((item) => (item.category || 'Genel') === category);
+  const visible = (category === 'Tümü' ? items : items.filter((item) => (item.category || 'Genel') === category)).filter((item) => item.name.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')));
   const startEdit = (item?: StockItem) => setDraft(item ? { id: item.id, name: item.name, category: item.category, unit: item.unit, quantity: String(item.quantity), order_quantity: String(item.order_quantity), minimum_quantity: String(item.minimum_quantity) } : { ...blankDraft });
   const save = () => {
     if (!draft?.name.trim()) return;
@@ -76,12 +80,13 @@ export default function StockScreen() {
 
   return (
     <AppScreen refreshing={query.isFetching && Boolean(query.data)}>
-      <ScreenHeader eyebrow="Depo" title="Stok" subtitle="Ana malzemeleri kategori, mevcut miktar ve sipariş miktarıyla yönetin." right={<View style={styles.headerActions}><Pressable onPress={() => setCategoryModal(true)} style={styles.secondaryAdd}><Text style={styles.secondaryAddText}>Kategori</Text></Pressable><Pressable onPress={() => startEdit()} style={styles.addButton}><Text style={styles.addText}>+ Ekle</Text></Pressable></View>} />
+      <ScreenHeader eyebrow="Depo" title="Stok" subtitle="Ana malzemeleri kategori, mevcut miktar ve sipariş miktarıyla yönetin." right={<View style={styles.headerActions}><Pressable onPress={() => { void Share.share({ message: items.map((item) => `${item.name};${item.quantity};${item.unit};${item.minimum_quantity}`).join('\n') }); }} style={styles.secondaryAdd}><Text style={styles.secondaryAddText}>Dışa aktar</Text></Pressable><Pressable onPress={() => setCategoryModal(true)} style={styles.secondaryAdd}><Text style={styles.secondaryAddText}>Kategori</Text></Pressable><Pressable onPress={() => startEdit()} style={styles.addButton}><Text style={styles.addText}>+ Ekle</Text></Pressable></View>} />
       {query.isPending ? <LoadingRow /> : null}
       {query.error || categoriesQuery.error ? <ErrorBanner message={query.error instanceof ApiError ? query.error.message : 'Stok alınamadı.'} /> : null}
       {saveMutation.error || deleteMutation.error ? <ErrorBanner message="Stok değişikliği kaydedilemedi." /> : null}
+      <Field label="Stok ara" value={search} onChangeText={setSearch} placeholder="Domates, sos..." />
       <View style={styles.categoryRow}>{categories.map((value) => <Pressable key={value} onPress={() => setCategory(value)} style={[styles.categoryChip, category === value && styles.categoryChipActive]}><Text style={[styles.categoryText, category === value && styles.categoryTextActive]}>{value}</Text></Pressable>)}</View>
-      {visible.map((item) => <StockRow key={item.id} item={item} onEdit={() => startEdit(item)} onDelete={() => deleteMutation.mutate(item.id)} />)}
+      {visible.map((item) => <StockRow key={item.id} item={item} onEdit={() => startEdit(item)} onDelete={() => setDeleteTarget(item)} />)}
       {!query.isPending && visible.length === 0 ? <EmptyState label="Bu kategoride stok malzemesi yok." /> : null}
       <Modal visible={Boolean(draft)} transparent animationType="slide" onRequestClose={() => setDraft(null)}>
         <View style={styles.modalBackdrop}><View style={styles.modal}><Text style={styles.modalTitle}>{draft?.id ? 'Stok malzemesini düzenle' : 'Stok malzemesi ekle'}</Text>
@@ -95,23 +100,25 @@ export default function StockScreen() {
       <Modal visible={categoryModal} transparent animationType="slide" onRequestClose={() => setCategoryModal(false)}>
         <View style={styles.modalBackdrop}><View style={styles.modal}><Text style={styles.modalTitle}>Stok kategorisi oluştur</Text><Field label="Kategori adı" value={categoryName} onChangeText={setCategoryName} placeholder="Sebze, Sos, Balık" /><View style={styles.modalActions}><PrimaryButton label="Vazgeç" secondary onPress={() => setCategoryModal(false)} /><PrimaryButton label="Oluştur" onPress={() => { if (categoryName.trim()) categoryMutation.mutate(categoryName.trim()); }} /></View></View></View>
       </Modal>
+      <Modal visible={Boolean(deleteTarget)} transparent animationType="fade" onRequestClose={() => setDeleteTarget(null)}><View style={styles.modalBackdrop}><View style={styles.modal}><Text style={styles.modalTitle}>Stok malzemesi silinsin mi?</Text><Text style={styles.itemMeta}>{deleteTarget?.name} kaydı kalıcı olarak silinir.</Text><View style={styles.modalActions}><PrimaryButton label="Vazgeç" secondary onPress={() => setDeleteTarget(null)} /><PrimaryButton label="Sil" onPress={() => { if (deleteTarget) deleteMutation.mutate(deleteTarget.id); setDeleteTarget(null); }} /></View></View></View></Modal>
     </AppScreen>
   );
 }
 
 function StockRow({ item, onEdit, onDelete }: { item: StockItem; onEdit: () => void; onDelete: () => void }) {
+  const out = item.quantity <= 0;
   const low = item.quantity <= item.minimum_quantity;
-  return <Card style={styles.stockCard}><View style={styles.stockTop}><View style={styles.stockName}><Text style={styles.itemName}>{item.name}</Text><Text style={styles.itemMeta}>{item.category || 'Genel'} · {item.unit}</Text></View><Text style={[styles.stockState, { color: low ? Colors.danger : Colors.success }]}>{low ? 'Kritik' : 'Yeterli'}</Text></View><View style={styles.stockValues}><View><Text style={styles.valueLabel}>Mevcut</Text><Text style={styles.value}>{item.quantity} {item.unit}</Text></View><View><Text style={styles.valueLabel}>Sipariş edilecek</Text><Text style={styles.value}>{item.order_quantity} {item.unit}</Text></View><View><Text style={styles.valueLabel}>Kritik seviye</Text><Text style={styles.value}>{item.minimum_quantity} {item.unit}</Text></View></View><View style={styles.rowActions}><Pressable onPress={onEdit}><Text style={styles.action}>Düzenle</Text></Pressable><Pressable onPress={onDelete}><Text style={[styles.action, { color: Colors.danger }]}>Sil</Text></Pressable></View></Card>;
+  return <Card style={styles.stockCard}><View style={styles.stockTop}><View style={styles.stockName}><Text style={styles.itemName}>{item.name}</Text><Text style={styles.itemMeta}>{item.category || 'Genel'} · {item.unit}</Text></View><Text style={[styles.stockState, { color: out ? Colors.danger : low ? Colors.warning : Colors.success }]}>{out ? 'Tükendi' : low ? 'Kritik' : 'Yeterli'}</Text></View><View style={styles.stockValues}><View><Text style={styles.valueLabel}>Mevcut</Text><Text style={styles.value}>{item.quantity} {item.unit}</Text></View><View><Text style={styles.valueLabel}>Sipariş edilecek</Text><Text style={styles.value}>{item.order_quantity} {item.unit}</Text></View><View><Text style={styles.valueLabel}>Kritik seviye</Text><Text style={styles.value}>{item.minimum_quantity} {item.unit}</Text></View></View><View style={styles.rowActions}><Pressable onPress={onEdit}><Text style={styles.action}>Düzenle</Text></Pressable><Pressable onPress={onDelete}><Text style={[styles.action, { color: Colors.danger }]}>Sil</Text></Pressable></View></Card>;
 }
 
 const styles = StyleSheet.create({
-  addButton: { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9 },
+  addButton: { backgroundColor: Colors.primary, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 9 },
   addText: { color: '#fff', fontSize: 12, fontWeight: '800' },
   headerActions: { alignItems: 'flex-end', flexDirection: 'row', gap: 6 },
-  secondaryAdd: { backgroundColor: Colors.surfaceMuted, borderColor: Colors.border, borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 },
+  secondaryAdd: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: 8, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 9 },
   secondaryAddText: { color: Colors.text, fontSize: 12, fontWeight: '800' },
   categoryRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  categoryChip: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: 999, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 8 },
+  categoryChip: { backgroundColor: Colors.surface, borderColor: Colors.border, borderRadius: 8, borderWidth: 1, paddingHorizontal: 11, paddingVertical: 8 },
   categoryChipActive: { backgroundColor: Colors.primary, borderColor: Colors.primary },
   categoryText: { color: Colors.text, fontSize: 12, fontWeight: '700' },
   categoryTextActive: { color: '#fff' },
@@ -127,7 +134,7 @@ const styles = StyleSheet.create({
   rowActions: { borderTopColor: Colors.border, borderTopWidth: 1, flexDirection: 'row', gap: 18, paddingTop: 9 },
   action: { color: Colors.primary, fontSize: 12, fontWeight: '800' },
   modalBackdrop: { backgroundColor: '#00000066', flex: 1, justifyContent: 'flex-end' },
-  modal: { backgroundColor: Colors.background, borderTopLeftRadius: 22, borderTopRightRadius: 22, gap: 12, padding: Spacing.md, paddingBottom: 28 },
+  modal: { backgroundColor: Colors.surface, borderTopLeftRadius: 16, borderTopRightRadius: 16, gap: 12, padding: Spacing.md, paddingBottom: 28 },
   modalTitle: { color: Colors.text, fontSize: 20, fontWeight: '800' },
   twoColumns: { flexDirection: 'row', gap: 10 },
   column: { flex: 1 },

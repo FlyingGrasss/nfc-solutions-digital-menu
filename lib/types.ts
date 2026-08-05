@@ -215,7 +215,7 @@ export interface StockCategory {
 export interface PushSubscriptionRecord {
   id: string;
   endpoint: string;
-  keys: { p256dh: string; auth: string };
+  keys: { p256dh?: string; auth?: string; type?: "web" | "expo" };
   user_agent?: string | null;
   created_at: string;
   updated_at: string;

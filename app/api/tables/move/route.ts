@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { moveTableOrders } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
@@ -11,7 +11,7 @@ export async function POST(request: NextRequest) {
   if (!body.from_table_no?.trim() || !body.to_table_no?.trim()) {
     return NextResponse.json({ error: "Kaynak ve hedef masa gerekli." }, { status: 400 });
   }
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.operations);
   if (!access.ok) return restaurantAuthResponse(access);
   try {
     await moveTableOrders({

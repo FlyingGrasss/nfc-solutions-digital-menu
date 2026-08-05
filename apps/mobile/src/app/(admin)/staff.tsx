@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Redirect } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { AppScreen, Card, EmptyState, ErrorBanner, Field, LoadingRow, PrimaryButton, ScreenHeader } from '@/components/mobile-ui';
@@ -7,7 +8,7 @@ import type { StaffMember, StaffRole } from '@/lib/types';
 import { Colors, Spacing } from '@/constants/theme';
 import { useAuth } from '@/providers/AuthProvider';
 
-const roles: Array<{ value: StaffRole; label: string }> = [{ value: 'admin', label: 'Admin' }, { value: 'garson', label: 'Garson' }, { value: 'kasiyer', label: 'Kasiyer' }, { value: 'mutfak', label: 'Mutfak' }, { value: 'bar', label: 'Bar' }];
+const roles: { value: StaffRole; label: string }[] = [{ value: 'admin', label: 'Admin' }, { value: 'garson', label: 'Garson' }, { value: 'kasiyer', label: 'Kasiyer' }, { value: 'mutfak', label: 'Mutfak' }, { value: 'bar', label: 'Bar' }];
 
 export default function StaffScreen() {
   const { session } = useAuth();
@@ -23,7 +24,8 @@ export default function StaffScreen() {
     onError: (_error, _data, context) => { if (context?.previous) queryClient.setQueryData(key, context.previous); },
   });
   const deleteMutation = useMutation({ mutationFn: (id: string) => deleteStaff(session!.token, session!.user.restaurantSlug, id), onMutate: async (id) => { await queryClient.cancelQueries({ queryKey: key }); const previous = queryClient.getQueryData<{ staff: StaffMember[] }>(key); queryClient.setQueryData<{ staff: StaffMember[] }>(key, (current) => current ? { staff: current.staff.filter((row) => row.id !== id) } : current); return { previous }; }, onError: (_error, _id, context) => { if (context?.previous) queryClient.setQueryData(key, context.previous); } });
-  if (!session) return null;
+  if (!session) return <Redirect href="/login" />;
+  if (session.user.role !== 'admin') return <Redirect href="/dashboard" />;
   const staff = query.data?.staff ?? [];
   const canEdit = session.user.role === 'admin';
   const add = () => { if (form.name.trim() && form.password) addMutation.mutate(); };

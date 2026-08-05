@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
-import { loginMobile } from '@/lib/api';
+import { loginMobile, setUnauthorizedHandler, validateSession } from '@/lib/api';
 import type { MobileSession } from '@/lib/types';
 
 const sessionKey = 'nfcturkey.mobile.session';
@@ -41,10 +41,32 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    void getStoredSession().then((stored) => {
-      setSession(stored);
-      setLoading(false);
+    const cleanup = setUnauthorizedHandler(() => {
+      void storeSession(null);
+      setSession(null);
     });
+    void getStoredSession().then(async (stored) => {
+      if (!stored) {
+        setSession(null);
+        setLoading(false);
+        return;
+      }
+      try {
+        const user = await validateSession(stored.token);
+        if (!user || user.restaurantSlug !== stored.user.restaurantSlug) {
+          await storeSession(null);
+          setSession(null);
+        } else {
+          setSession({ ...stored, user });
+        }
+      } catch {
+        await storeSession(null);
+        setSession(null);
+      } finally {
+        setLoading(false);
+      }
+    });
+    return cleanup;
   }, []);
 
   const value = useMemo<AuthContextValue>(() => ({

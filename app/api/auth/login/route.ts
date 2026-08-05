@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSessionToken, passwordsMatch, sessionCookieName } from "@/lib/auth";
-import { listStaff } from "@/lib/store";
+import { isPasswordHash } from "@/lib/password";
+import { listStaff, restaurantSlugExists, updateStaffPassword } from "@/lib/store";
 
 export async function POST(request: NextRequest) {
   const body = (await request.json()) as { name?: string; password?: string; next?: string; restaurantSlug?: string };
@@ -12,6 +13,9 @@ export async function POST(request: NextRequest) {
   if (!restaurantSlug) {
     return NextResponse.json({ error: "Restoran bilgisi gerekli." }, { status: 400 });
   }
+  if (!(await restaurantSlugExists(restaurantSlug))) {
+    return NextResponse.json({ error: "Restoran bulunamadı." }, { status: 404 });
+  }
   const staff = await listStaff(undefined, restaurantSlug);
   const member = staff.find((row) => row.name.toLocaleLowerCase("tr-TR") === name.toLocaleLowerCase("tr-TR"));
   if (!member) {
@@ -20,6 +24,9 @@ export async function POST(request: NextRequest) {
 
   if (!passwordsMatch(body.password, member.password)) {
     return NextResponse.json({ error: "Giriş bilgileri hatalı." }, { status: 401 });
+  }
+  if (!isPasswordHash(member.password)) {
+    await updateStaffPassword(member.id, body.password);
   }
 
   const resolvedSlug = restaurantSlug;

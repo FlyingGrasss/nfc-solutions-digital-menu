@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { authorizeRestaurantSession, restaurantAuthResponse } from "@/lib/auth";
+import { authorizeRestaurantSession, restaurantAuthResponse, roleSets } from "@/lib/auth";
 import { deleteStockItem, listStockItems, upsertStockItem } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
@@ -7,7 +7,9 @@ export const revalidate = 0;
 
 export async function GET(request: NextRequest) {
   const restaurant = new URL(request.url).searchParams.get("restaurant");
-  return NextResponse.json({ stockItems: await listStockItems(restaurant) });
+  const access = await authorizeRestaurantSession(restaurant, request, roleSets.stock);
+  if (!access.ok) return restaurantAuthResponse(access);
+  return NextResponse.json({ stockItems: await listStockItems(access.session.restaurantSlug) });
 }
 
 export async function POST(request: NextRequest) {
@@ -35,7 +37,7 @@ async function save(request: NextRequest) {
   if (!body.name?.trim() || !Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(order_quantity) || order_quantity < 0 || !Number.isFinite(minimum_quantity) || minimum_quantity < 0) {
     return NextResponse.json({ error: "Malzeme adı ve geçerli miktarlar gerekli." }, { status: 400 });
   }
-  const access = await authorizeRestaurantSession(body.restaurantSlug, request);
+  const access = await authorizeRestaurantSession(body.restaurantSlug, request, roleSets.stock);
   if (!access.ok) return restaurantAuthResponse(access);
   try {
     const stockItem = await upsertStockItem({
@@ -58,7 +60,7 @@ export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams;
   const id = params.get("id");
   if (!id) return NextResponse.json({ error: "Stok malzemesi gerekli." }, { status: 400 });
-  const access = await authorizeRestaurantSession(params.get("restaurant"), request);
+  const access = await authorizeRestaurantSession(params.get("restaurant"), request, roleSets.stock);
   if (!access.ok) return restaurantAuthResponse(access);
   try {
     await deleteStockItem(id, access.session.restaurantSlug, access.session.name);
