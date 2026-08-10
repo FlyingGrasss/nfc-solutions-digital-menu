@@ -3047,7 +3047,8 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
   const [expandedProductCategories, setExpandedProductCategories] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(availableCategories.map((category) => [category.id, category.id !== "İçecekler"]))
   );
-  const [settingsTab, setSettingsTab] = useState<"restaurant" | "qr" | "staff" | "products" | "stations">("restaurant");
+  const [settingsTab, setSettingsTab] = useState<"restaurant" | "qr" | "staff" | "products" | "stations" | "security">("restaurant");
+  const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [loadingActions, setLoadingActions] = useState<Record<string, boolean>>({});
 
   const setActionLoading = (key: string, isLoading: boolean) => {
@@ -3173,6 +3174,37 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
       }
     } finally {
       setActionLoading("save-restaurant", false);
+    }
+  };
+
+  const changePassword = async () => {
+    if (!passwordForm.currentPassword || !passwordForm.newPassword || !passwordForm.confirmPassword) {
+      toast.error("Tüm şifre alanlarını doldurun.");
+      return;
+    }
+    if (passwordForm.newPassword.length < 8) {
+      toast.error("Yeni şifre en az 8 karakter olmalı.");
+      return;
+    }
+    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      toast.error("Yeni şifre tekrarı eşleşmiyor.");
+      return;
+    }
+    setActionLoading("change-password", true);
+    try {
+      const response = await fetch("/api/auth/password", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...passwordForm, restaurantSlug })
+      });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || "Şifre değiştirilemedi.");
+      setPasswordForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+      toast.success("Admin şifreniz güncellendi.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Şifre değiştirilemedi.");
+    } finally {
+      setActionLoading("change-password", false);
     }
   };
 
@@ -3333,7 +3365,8 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
           ["qr", "QR / NFC"],
           ["staff", "Personel"],
           ["products", "Ürünler"],
-          ["stations", "Mutfak / Bar"]
+          ["stations", "Mutfak / Bar"],
+          ["security", "Güvenlik"]
         ].map(([key, label]) => (
           <button key={key} onClick={() => setSettingsTab(key as typeof settingsTab)} className={cn("shrink-0 border-b-2 px-4 py-2 text-sm font-bold", settingsTab === key ? "border-primary text-primary" : "border-transparent text-muted-foreground")}>{label}</button>
         ))}
@@ -3434,6 +3467,35 @@ function SettingsView({ settings, onSettings, restaurantSlug, initialConfig }: {
             <input disabled={loadingActions["save-restaurant"]} value={totalTables} onChange={(event) => setTotalTables(Number(event.target.value))} type="number" min={1} max={200} className="h-11 w-32 rounded-xl border border-border bg-background px-3 font-bold" />
           </label>
           <p className="pb-2 text-xs text-muted-foreground">Restoranı Kaydet ile birlikte kaydedilir.</p>
+        </div>
+      </section>
+      ) : null}
+
+      {settingsTab === "security" ? (
+      <section className="rounded-3xl border border-border bg-card p-5 shadow-[var(--shadow-soft)]">
+        <div className="mb-4 flex items-center gap-2">
+          <Lock className="h-5 w-5 text-primary" />
+          <div>
+            <h2 className="text-xl font-bold">Admin şifresini değiştir</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Bu işlem yalnızca şu anda giriş yapan admin hesabını günceller.</p>
+          </div>
+        </div>
+        <div className="grid max-w-xl gap-3">
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Mevcut şifre</span>
+            <input type="password" autoComplete="current-password" value={passwordForm.currentPassword} onChange={(event) => setPasswordForm((value) => ({ ...value, currentPassword: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Yeni şifre</span>
+            <input type="password" autoComplete="new-password" minLength={8} value={passwordForm.newPassword} onChange={(event) => setPasswordForm((value) => ({ ...value, newPassword: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Yeni şifre tekrarı</span>
+            <input type="password" autoComplete="new-password" minLength={8} value={passwordForm.confirmPassword} onChange={(event) => setPasswordForm((value) => ({ ...value, confirmPassword: event.target.value }))} className="h-11 rounded-xl border border-border bg-background px-3" />
+          </label>
+          <button onClick={changePassword} disabled={loadingActions["change-password"]} className="h-11 w-fit rounded-xl bg-primary px-5 text-sm font-bold text-primary-foreground disabled:opacity-50">
+            {loadingActions["change-password"] ? <Loader2 className="h-4 w-4 animate-spin" /> : "Şifreyi güncelle"}
+          </button>
         </div>
       </section>
       ) : null}

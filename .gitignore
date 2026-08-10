@@ -9,3 +9,6 @@ npm-debug.log*
 tsconfig.tsbuildinfo
 
 /lib/generated/prisma
+/public/ladenMenu/
+/public/assets/laden-kahvalti-et-restoran/
+/laden-image-audit.json

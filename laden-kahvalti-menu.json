@@ -9,7 +9,7 @@
         {
           "id": "laden-kahvalti-et-restoran-serpme-kahvalti",
           "name": "Serpme Kahvaltı",
-          "image": "/ladenMenu/serpme kahvaltı.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-serpme-kahvalti.jpg",
           "description": "Sıcaklar; Patates kızartması, sigara böreği, pişi, sahanda yumurta, salçalı sosis",
           "price": 600,
           "station": "kitchen",
@@ -18,7 +18,7 @@
         {
           "id": "laden-kahvalti-et-restoran-pisi-ekstra",
           "name": "Pişi(Ekstra)",
-          "image": "/ladenMenu/Pişi Ekstra.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-pisi-ekstra.webp",
           "price": 250,
           "station": "kitchen",
           "imageQuery": "Turkish pisi fried dough restaurant plate food no text"
@@ -26,7 +26,7 @@
         {
           "id": "laden-kahvalti-et-restoran-menemen",
           "name": "Menemen",
-          "image": "/ladenMenu/menemen.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-menemen.webp",
           "price": 250,
           "station": "kitchen",
           "imageQuery": "menemen Turkish scrambled eggs tomato pepper skillet restaurant food no text"
@@ -41,7 +41,7 @@
         {
           "id": "laden-kahvalti-et-restoran-omlet",
           "name": "Omlet",
-          "image": "/ladenMenu/Omlet.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-omlet.webp",
           "price": 150,
           "station": "kitchen",
           "imageQuery": "Turkish omelette restaurant plate food no text"
@@ -49,7 +49,7 @@
         {
           "id": "laden-kahvalti-et-restoran-sigara-boregi",
           "name": "Sigara Böreği",
-          "image": "/ladenMenu/Sigara Böreği.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-sigara-boregi.webp",
           "description": "Porsiyon (4 adet)",
           "price": 250,
           "station": "kitchen",
@@ -74,7 +74,7 @@
         {
           "id": "laden-kahvalti-et-restoran-kofte-200gr",
           "name": "Köfte(200gr)",
-          "image": "/ladenMenu/Köfte 2.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-kofte-200gr.webp",
           "price": 550,
           "station": "kitchen",
           "imageQuery": "Turkish kofte meatballs restaurant plate food no text"
@@ -90,7 +90,7 @@
         {
           "id": "laden-kahvalti-et-restoran-kuzu-kulbasti-200gr",
           "name": "Kuzu Külbastı(200gr)",
-          "image": "/ladenMenu/Kuzu Külbastı.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-kuzu-kulbasti-200gr.webp",
           "description": "Marine edilmiş kuzu etinden külbastı, köz ateşinde pişirilip, közlenmiş sebzelerle servis edilir.",
           "price": 700,
           "station": "kitchen",
@@ -99,7 +99,7 @@
         {
           "id": "laden-kahvalti-et-restoran-kuzu-sis-200gr",
           "name": "Kuzu Şiş(200gr)",
-          "image": "/ladenMenu/Kuzu şiş.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-kuzu-sis-200gr.webp",
           "description": "Marine edilmiş kuzu etinden şiş, köz ateşinde pişirilip, közlenmiş sebzelerle servis edilir.",
           "price": 700,
           "station": "kitchen",
@@ -116,7 +116,7 @@
         {
           "id": "laden-kahvalti-et-restoran-karisik-et-izgara-700gr",
           "name": "Karışık Et Izgara(700gr)",
-          "image": "/ladenMenu/Karışık Et Izgara 4.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-karisik-et-izgara-700gr.webp",
           "description": "Marine edilmiş kuzu etinden, köz ateşinde pişirilip, közlenmiş sebzelerle servis edilir.",
           "price": 2400,
           "station": "kitchen",
@@ -143,7 +143,7 @@
     {
       "id": "gozleme",
       "label": "Gözleme",
-      "image": "/ladenMenu/Gözleme.webp",
+      "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/categories-v7/gozleme.webp",
       "imageQuery": "Turkish gozleme flatbread restaurant food no text",
       "dark": false,
       "products": [
@@ -185,7 +185,7 @@
         {
           "id": "laden-kahvalti-et-restoran-ispanakli-gozleme",
           "name": "Ispanaklı Gözleme",
-          "image": "/ladenMenu/Gözleme.webp",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-ispanakli-gozleme.webp",
           "price": 300,
           "station": "kitchen",
           "imageQuery": "Turkish spinach gozleme flatbread restaurant food no text"
@@ -208,7 +208,7 @@
         {
           "id": "laden-kahvalti-et-restoran-beylerbeyi-35cl",
           "name": "Beylerbeyi 35cl",
-          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-beylerbeyi-35cl.jpg",
           "price": 1900,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -217,7 +217,7 @@
         {
           "id": "laden-kahvalti-et-restoran-beylerbeyi-50cl",
           "name": "Beylerbeyi 50cl",
-          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-beylerbeyi-35cl.jpg",
           "price": 2600,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -226,7 +226,7 @@
         {
           "id": "laden-kahvalti-et-restoran-beylerbeyi-70cl",
           "name": "Beylerbeyi 70cl",
-          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-beylerbeyi-35cl.jpg",
           "price": 3300,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -235,7 +235,7 @@
         {
           "id": "laden-kahvalti-et-restoran-beylerbeyi-100cl",
           "name": "Beylerbeyi 100cl",
-          "image": "/assets/laden-kahvalti-et-restoran/beylerbeyi-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-beylerbeyi-35cl.jpg",
           "price": 4200,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -244,7 +244,7 @@
         {
           "id": "laden-kahvalti-et-restoran-efe-gold-35cl",
           "name": "Efe Gold 35cl",
-          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-efe-gold-35cl.jpg",
           "price": 1700,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -253,7 +253,7 @@
         {
           "id": "laden-kahvalti-et-restoran-efe-gold-50cl",
           "name": "Efe Gold 50cl",
-          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-efe-gold-35cl.jpg",
           "price": 2300,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -262,7 +262,7 @@
         {
           "id": "laden-kahvalti-et-restoran-efe-gold-70cl",
           "name": "Efe Gold 70cl",
-          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-efe-gold-35cl.jpg",
           "price": 3800,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -271,7 +271,7 @@
         {
           "id": "laden-kahvalti-et-restoran-efe-gold-100cl",
           "name": "Efe Gold 100cl",
-          "image": "/assets/laden-kahvalti-et-restoran/efe-gold-35cl.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-efe-gold-35cl.jpg",
           "price": 3000,
           "station": "bar",
           "subcategory": "Alkollü İçecekler",
@@ -345,7 +345,7 @@
           "id": "laden-kahvalti-et-restoran-pinar-premium-1lt",
           "name": "Pınar Premium(1lt)",
           "price": 75,
-          "image": "/assets/laden-kahvalti-et-restoran/pinar-premium-1lt.jpg",
+          "image": "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/products-v7/laden-kahvalti-et-restoran-pinar-premium-1lt.jpg",
           "station": "bar",
           "subcategory": "Su & Soda",
           "imageQuery": "Pınar Premium 1L su şişesi ürün görseli"

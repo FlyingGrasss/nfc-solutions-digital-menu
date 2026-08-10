@@ -207,6 +207,10 @@ export function updateSettings(token: string, restaurantSlug: string, total_tabl
   return request<{ settings: RestaurantSettings }>('/api/settings', token, { method: 'PATCH', body: JSON.stringify({ restaurantSlug, total_tables }) });
 }
 
+export function changePassword(token: string, restaurantSlug: string, currentPassword: string, newPassword: string, confirmPassword: string) {
+  return request<{ ok: true }>('/api/auth/password', token, { method: 'PATCH', body: JSON.stringify({ restaurantSlug, currentPassword, newPassword, confirmPassword }) });
+}
+
 export function updateRestaurant(token: string, restaurantSlug: string, data: { name?: string; logo?: string; logoAlt?: string; phone?: string; landingHeading?: string; metaDescription?: string; orderingEnabled?: boolean; secureOrdering?: boolean; tableTokenDurationMinutes?: number }) {
   return request<RestaurantConfig>(`/api/restaurant?restaurant=${encodeURIComponent(restaurantSlug)}`, token, { method: 'PATCH', body: JSON.stringify(data) });
 }

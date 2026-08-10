@@ -16,18 +16,21 @@ const cormorant = Cormorant_Garamond({
   display: "swap"
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL
-  ?? (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : undefined)
-  ?? "https://nfcturkey-new.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://menu.nfcsolutions.com.tr";
+const brandName = "NFC Solutions Turkey";
+const productName = "NFC Solutions Turkey — Dijital Menü";
+const productDescription = "Restoranlar için hızlı, modern ve responsive dijital menü çözümü; isteğe bağlı sipariş ve yönetim sistemleriyle birlikte.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "nfcturkey",
-    template: "%s | nfcturkey"
+    default: productName,
+    template: "%s | NFC Solutions Turkey"
   },
-  description: "Restoranlar için hızlı, temassız dijital menü ve sipariş sistemi.",
-  applicationName: "nfcturkey",
+  description: productDescription,
+  applicationName: productName,
+  creator: brandName,
+  publisher: brandName,
   category: "food",
   icons: {
     icon: [{ url: "/favicon.ico", type: "image/x-icon" }],
@@ -36,15 +39,15 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
-    siteName: "nfcturkey",
-    title: "nfcturkey",
-    description: "Restoranlar için hızlı, temassız dijital menü ve sipariş sistemi.",
-    images: [{ url: "/nfcturkey-logo.svg", alt: "nfcturkey" }]
+    siteName: brandName,
+    title: productName,
+    description: productDescription,
+    images: [{ url: "/nfcturkey-logo.svg", alt: brandName }]
   },
   twitter: {
     card: "summary",
-    title: "nfcturkey",
-    description: "Restoranlar için hızlı, temassız dijital menü ve sipariş sistemi.",
+    title: productName,
+    description: productDescription,
     images: ["/nfcturkey-logo.svg"]
   },
   robots: {

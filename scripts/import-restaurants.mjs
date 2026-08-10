@@ -257,10 +257,11 @@ function loadSushi() {
 function loadLaden() {
   const data = JSON.parse(fs.readFileSync(path.join(root, "laden-kahvalti-menu.json"), "utf8"));
   const slug = "laden-kahvalti-et-restoran";
+  const blobBase = "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran";
   const categories = data.categories.filter((category) => category.id !== "raki").map((category, index) => ({
     id: category.id,
     label: category.label,
-    image: category.image || `/assets/${slug}/cat-${slugify(category.label)}.jpg`,
+    image: category.image || `${blobBase}/categories-v7/${category.id}.jpg`,
     dark: Boolean(category.dark),
     sortOrder: index,
   }));
@@ -272,7 +273,7 @@ function loadLaden() {
     category: productCategory,
     description: product.description ?? "",
     price: Number(product.price) || 0,
-    image: product.image || `/assets/${slug}/${product.id.slice(slug.length + 1)}.jpg`,
+    image: product.image || `${blobBase}/products-v7/${product.id}.jpg`,
     station: product.station ?? null,
     subcategory: product.subcategory ?? (category.id === "raki" ? "Alkollü İçecekler" : null),
       nutrition: product.nutrition ?? data.nutrition?.[product.id] ?? estimateNutrition(product, productCategory),
@@ -285,7 +286,7 @@ function loadLaden() {
     slug,
     restaurant: {
       name: "Laden Kahvaltı & Et Restoran",
-      logo: "/ladenMenu/ladenlogo2.jpeg",
+      logo: "https://jmtdtfkbdfvs1yan.public.blob.vercel-storage.com/restaurants/laden-kahvalti-et-restoran/logo.jpeg",
       logoAlt: "Laden Kahvaltı & Et Restoran logosu",
       heroVideo: "",
       phone: "",

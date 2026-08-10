@@ -6,7 +6,7 @@ import { Pool } from "pg";
 
 const baseUrl = (process.argv.find((arg) => arg.startsWith("--base-url="))?.slice(11)
   ?? process.env.NEXT_PUBLIC_SITE_URL
-  ?? "https://nfcturkey-new.vercel.app").replace(/\/$/, "");
+  ?? "https://menu.nfcsolutions.com.tr").replace(/\/$/, "");
 const pool = new Pool({ connectionString: process.env.DIRECT_URL ?? process.env.DATABASE_URL });
 
 try {

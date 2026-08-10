@@ -1434,8 +1434,16 @@ export async function addStaff(data: { name: string; password: string; role: Sta
   return { ...staff, role: staff.role as StaffRole };
 }
 
-export async function updateStaffPassword(staffId: string, password: string) {
-  await prisma.staff.update({ where: { id: staffId }, data: { password: hashPassword(password) } });
+export async function updateStaffPassword(staffId: string, password: string, restaurantSlug?: string | null) {
+  const scope = restaurantSlug ? await getRestaurantScope(restaurantSlug) : null;
+  const result = await prisma.staff.updateMany({
+    where: {
+      id: staffId,
+      ...(scope ? legacyRestaurantWhere(scope.restaurantId, scope.includeLegacy) : {})
+    },
+    data: { password: hashPassword(password) }
+  });
+  if (result.count !== 1) throw new Error("Personel hesabı bulunamadı.");
 }
 
 export async function deleteStaff(staffId: string, restaurantSlug?: string | null): Promise<void> {

@@ -4,17 +4,17 @@ import Link from "next/link";
 import { listRestaurantChoices } from "@/lib/store";
 
 export const metadata: Metadata = {
-  title: "Restoranlar",
-  description: "nfcturkey üzerindeki restoran menülerini görüntüleyin.",
+  title: "Dijital Menü Çözümleri",
+  description: "NFC Solutions Turkey ile restoran dijital menülerini görüntüleyin ve yönetin.",
   alternates: { canonical: "/" },
   openGraph: {
     type: "website",
     locale: "tr_TR",
     url: "/",
-    siteName: "nfcturkey",
-    title: "Restoranlar | nfcturkey",
-    description: "nfcturkey üzerindeki restoran menülerini görüntüleyin.",
-    images: [{ url: "/nfcturkey-logo.svg", alt: "nfcturkey" }]
+    siteName: "NFC Solutions Turkey",
+    title: "Dijital Menü Çözümleri | NFC Solutions Turkey",
+    description: "NFC Solutions Turkey ile restoran dijital menülerini görüntüleyin ve yönetin.",
+    images: [{ url: "/nfcturkey-logo.svg", alt: "NFC Solutions Turkey" }]
   },
   icons: { icon: "/favicon.ico", shortcut: "/favicon.ico", apple: "/nfcturkey-logo.svg" }
 };

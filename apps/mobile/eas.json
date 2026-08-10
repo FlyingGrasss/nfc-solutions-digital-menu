@@ -7,18 +7,18 @@
       "developmentClient": true,
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://nfcturkey-new.vercel.app"
+        "EXPO_PUBLIC_API_URL": "https://menu.nfcsolutions.com.tr"
       }
     },
     "preview": {
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://nfcturkey-new.vercel.app"
+        "EXPO_PUBLIC_API_URL": "https://menu.nfcsolutions.com.tr"
       }
     },
     "production": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://nfcturkey-new.vercel.app"
+        "EXPO_PUBLIC_API_URL": "https://menu.nfcsolutions.com.tr"
       }
     }
   },
