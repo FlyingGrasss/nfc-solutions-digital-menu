@@ -14,9 +14,9 @@ export const metadata: Metadata = {
     siteName: "NFC Solutions Turkey",
     title: "Dijital Menü Çözümleri | NFC Solutions Turkey",
     description: "NFC Solutions Turkey ile restoran dijital menülerini görüntüleyin ve yönetin.",
-    images: [{ url: "/nfcturkey-logo.svg", alt: "NFC Solutions Turkey" }]
+    images: [{ url: "/icon.png", width: 512, height: 512, alt: "NFC Solutions Turkey" }]
   },
-  icons: { icon: "/favicon.ico", shortcut: "/favicon.ico", apple: "/nfcturkey-logo.svg" }
+  icons: { icon: "/favicon.ico", shortcut: "/favicon.ico", apple: "/icon.png" }
 };
 
 export default async function HomePage({

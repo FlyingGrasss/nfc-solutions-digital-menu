@@ -90,6 +90,7 @@ function dateOnly(value: Date) {
 
 function imageUrl(value: string) {
   if (!value || !value.includes(".public.blob.vercel-storage.com")) return value;
+  if (/[?&]v=2(?:&|$)/.test(value)) return value;
   return `${value}${value.includes("?") ? "&" : "?"}v=2`;
 }
 

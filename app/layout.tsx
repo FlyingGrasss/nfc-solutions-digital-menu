@@ -32,23 +32,26 @@ export const metadata: Metadata = {
   creator: brandName,
   publisher: brandName,
   category: "food",
+  alternates: { canonical: "/" },
   icons: {
     icon: [{ url: "/favicon.ico", type: "image/x-icon" }],
     shortcut: ["/favicon.ico"],
-    apple: [{ url: "/nfcturkey-logo.svg", type: "image/svg+xml" }]
+    apple: [{ url: "/icon.png", type: "image/png" }]
   },
   openGraph: {
     type: "website",
+    locale: "tr_TR",
+    url: "/",
     siteName: brandName,
     title: productName,
     description: productDescription,
-    images: [{ url: "/nfcturkey-logo.svg", alt: brandName }]
+    images: [{ url: "/icon.png", width: 512, height: 512, alt: brandName }]
   },
   twitter: {
     card: "summary",
     title: productName,
     description: productDescription,
-    images: ["/nfcturkey-logo.svg"]
+    images: ["/icon.png"]
   },
   robots: {
     index: true,
